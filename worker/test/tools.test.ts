@@ -1,0 +1,143 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { runTool, type ToolContext } from "../src/agent/tools";
+import { makeDb, type TestDb } from "./helpers/d1";
+
+const NOW = Date.UTC(2026, 11, 17, 14, 30) / 1000; // Thu 17 Dec 2026, 20:00 IST
+const TOMORROW_10 = Date.UTC(2026, 11, 18, 4, 30) / 1000; // Fri 18 Dec, 10:00 IST
+
+let t: TestDb;
+let pavan: ToolContext;
+let amma: ToolContext;
+
+beforeEach(() => {
+  t = makeDb();
+  pavan = { db: t.db, user: t.addUser("Pavan"), now: NOW };
+  amma = { db: t.db, user: t.addUser("Amma", "ta"), now: NOW };
+});
+
+describe("reminders", () => {
+  it("adds a one-off reminder for me, in UTC", async () => {
+    const r = await runTool("add_reminder", { text: "call the plumber", due_ist: "2026-12-18 10:00", for: "me" }, pavan);
+    expect(r).toMatchObject({ ok: true, due_ist: "2026-12-18 10:00" });
+    expect(t.rows("SELECT created_by, recipient_id, text, due_at, status, series_id FROM reminders")).toEqual([
+      { created_by: 1, recipient_id: 1, text: "call the plumber", due_at: TOMORROW_10, status: "pending", series_id: null },
+    ]);
+  });
+
+  it("resolves a family name case-insensitively, and asks when nobody matches", async () => {
+    await runTool("add_reminder", { text: "pay the EB bill", due_ist: "2026-12-18 18:00", for: "amma" }, pavan);
+    expect(t.rows("SELECT created_by, recipient_id FROM reminders")).toEqual([{ created_by: 1, recipient_id: 2 }]);
+
+    const r = await runTool("add_reminder", { text: "x", due_ist: "2026-12-18 18:00", for: "Paati" }, pavan);
+    expect(r.ok).toBe(false);
+    expect((r as { error: string }).error).toContain("Pavan, Amma");
+    expect(t.rows("SELECT id FROM reminders")).toHaveLength(1);
+  });
+
+  it("makes one reminder each for everyone", async () => {
+    const r = await runTool("add_reminder", { text: "family dinner", due_ist: "2026-12-19 19:30", for: "everyone" }, pavan);
+    expect(r.ok).toBe(true);
+    expect(t.rows("SELECT recipient_id FROM reminders ORDER BY recipient_id")).toEqual([{ recipient_id: 1 }, { recipient_id: 2 }]);
+  });
+
+  it("rejects past and malformed times", async () => {
+    expect((await runTool("add_reminder", { text: "x", due_ist: "2026-12-17 19:00" }, pavan)).ok).toBe(false);
+    expect((await runTool("add_reminder", { text: "x", due_ist: "tomorrow 10am" }, pavan)).ok).toBe(false);
+    expect(t.rows("SELECT id FROM reminders")).toHaveLength(0);
+  });
+
+  it("creates a series and its first pending occurrence for a repeat", async () => {
+    const r = await runTool(
+      "add_reminder",
+      { text: "pay EB bill", due_ist: "2027-01-05 09:00", for: "me", repeat: { unit: "months", every: 1 } },
+      pavan,
+    );
+    expect(r.ok).toBe(true);
+    const [s] = t.rows<any>("SELECT * FROM reminder_series");
+    expect(s).toMatchObject({ repeat_unit: "month", repeat_every: 1, active: 1, first_due_at: Date.UTC(2027, 0, 5, 3, 30) / 1000 });
+    expect(t.rows("SELECT series_id, occurrence, status FROM reminders")).toEqual([{ series_id: s.id, occurrence: 0, status: "pending" }]);
+  });
+
+  it("lists, updates and cancels only reminders you set or receive", async () => {
+    await runTool("add_reminder", { text: "call the plumber", due_ist: "2026-12-18 10:00" }, pavan);
+    await runTool("add_reminder", { text: "temple", due_ist: "2026-12-20 06:00", repeat: { unit: "week" } }, amma);
+
+    const mine = (await runTool("list_reminders", {}, pavan)) as any;
+    expect(mine.reminders).toEqual([
+      { id: 1, text: "call the plumber", due_ist: "2026-12-18 10:00", for: "Pavan", set_by: "Pavan", repeat: null },
+    ]);
+
+    expect((await runTool("cancel_reminder", { id: 2 }, pavan)).ok).toBe(false); // Amma's own reminder
+    expect((await runTool("update_reminder", { id: 1, due_ist: "2026-12-18 07:00" }, pavan)).ok).toBe(true);
+    expect(t.rows("SELECT due_at FROM reminders WHERE id = 1")).toEqual([{ due_at: Date.UTC(2026, 11, 18, 1, 30) / 1000 }]);
+
+    expect((await runTool("cancel_reminder", { id: 2 }, amma)).ok).toBe(true);
+    expect(t.rows("SELECT status FROM reminders WHERE id = 2")).toEqual([{ status: "cancelled" }]);
+    expect(t.rows("SELECT active FROM reminder_series")).toEqual([{ active: 0 }]);
+  });
+
+  it("moves a series anchor when its next occurrence is moved", async () => {
+    await runTool("add_reminder", { text: "walk", due_ist: "2026-12-18 06:00", repeat: { unit: "day" } }, pavan);
+    await runTool("update_reminder", { id: 1, due_ist: "2026-12-18 07:00" }, pavan);
+    expect(t.rows("SELECT first_due_at FROM reminder_series")).toEqual([{ first_due_at: Date.UTC(2026, 11, 18, 1, 30) / 1000 }]);
+  });
+});
+
+describe("lists", () => {
+  it("adds items, skips ones already on the list, shows and ticks them", async () => {
+    const a = (await runTool("add_item", { items: ["milk", "eggs"] }, pavan)) as any;
+    expect(a).toMatchObject({ ok: true, list: "groceries", added: ["milk", "eggs"] });
+    const b = (await runTool("add_item", { list: "மளிகை", items: ["Milk", "bread"] }, amma)) as any;
+    expect(b).toMatchObject({ added: ["bread"], already_on_list: ["Milk"] });
+    expect(t.rows("SELECT list, text, done, added_by FROM list_items ORDER BY id")).toEqual([
+      { list: "groceries", text: "milk", done: 0, added_by: 1 },
+      { list: "groceries", text: "eggs", done: 0, added_by: 1 },
+      { list: "groceries", text: "bread", done: 0, added_by: 2 },
+    ]);
+
+    const tick = (await runTool("tick_item", { items: ["MILK", "jam"] }, pavan)) as any;
+    expect(tick).toMatchObject({ ticked: ["milk"], not_found: ["jam"] });
+    expect(((await runTool("show_list", { list: "grocery" }, pavan)) as any).items).toEqual(["eggs", "bread"]);
+  });
+
+  it("asks which one when a partial name matches several items", async () => {
+    await runTool("add_item", { items: ["toor dal", "moong dal"] }, pavan);
+    const r = (await runTool("tick_item", { items: ["dal"] }, pavan)) as any;
+    expect(r.ticked).toEqual([]);
+    expect(r.ambiguous).toEqual([{ item: "dal", matches: ["toor dal", "moong dal"] }]);
+  });
+
+  it("rejects unknown lists", async () => {
+    expect((await runTool("add_item", { list: "wishlist", items: ["car"] }, pavan)).ok).toBe(false);
+  });
+});
+
+describe("expenses", () => {
+  it("stores paise, normalizes Tamil categories, and sums a month in IST", async () => {
+    await runTool("add_expense", { amount_rupees: 450, category: "Vegetables" }, pavan);
+    await runTool("add_expense", { amount_rupees: "99.99", category: "காய்கறி" }, amma);
+    await runTool("add_expense", { amount_rupees: 1200, category: "petrol", date_ist: "2026-11-30" }, pavan);
+    expect(t.rows("SELECT user_id, amount_paise, category FROM expenses ORDER BY id")).toEqual([
+      { user_id: 1, amount_paise: 45000, category: "vegetables" },
+      { user_id: 2, amount_paise: 9999, category: "vegetables" },
+      { user_id: 1, amount_paise: 120000, category: "petrol" },
+    ]);
+
+    const dec = (await runTool("expense_summary", {}, pavan)) as any;
+    expect(dec).toMatchObject({ month: "2026-12", total_rupees: 549.99, by_category: [{ category: "vegetables", rupees: 549.99, entries: 2 }] });
+    const mine = (await runTool("expense_summary", { who: "me" }, pavan)) as any;
+    expect(mine.total_rupees).toBe(450);
+    expect(((await runTool("expense_summary", { month: "2026-11" }, pavan)) as any).total_rupees).toBe(1200);
+  });
+
+  it("rejects bad amounts and future dates", async () => {
+    expect((await runTool("add_expense", { amount_rupees: -5, category: "x" }, pavan)).ok).toBe(false);
+    expect((await runTool("add_expense", { amount_rupees: 10 }, pavan)).ok).toBe(false);
+    expect((await runTool("add_expense", { amount_rupees: 10, category: "x", date_ist: "2026-12-25" }, pavan)).ok).toBe(false);
+    expect(t.rows("SELECT id FROM expenses")).toHaveLength(0);
+  });
+
+  it("never throws on an unknown tool", async () => {
+    expect(await runTool("drop_tables", {}, pavan)).toEqual({ ok: false, error: 'unknown tool "drop_tables"' });
+  });
+});

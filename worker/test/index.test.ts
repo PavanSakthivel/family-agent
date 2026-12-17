@@ -1,19 +1,16 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { User } from "../src/auth";
+import { sha256Hex, type User } from "../src/auth";
 import type { Env } from "../src/env";
 import worker from "../src/index";
+import { makeDb } from "./helpers/d1";
 
 const VALID_TOKEN = "a1b2c3d4e5f6g7h8i9j0k1l2m3n4o5p6";
 
-function makeEnv(opts: { user?: User | null; ai?: Ai; allowedOrigin?: string; groqKey?: string } = {}): Env {
-  const user = opts.user === undefined ? { id: 1, name: "Pavan", lang: "en", daily_limit: null } : opts.user;
-  const db = {
-    prepare: () => ({
-      bind: () => ({
-        first: async () => user,
-      }),
-    }),
-  } as unknown as D1Database;
+async function makeEnv(opts: { user?: User | null; ai?: Ai; allowedOrigin?: string; groqKey?: string } = {}): Promise<Env> {
+  const user = opts.user === undefined ? { id: 1, name: "Pavan", lang: "en" as const, daily_limit: null } : opts.user;
+  const t = makeDb();
+  if (user) t.addUser(user.name, user.lang, await sha256Hex(VALID_TOKEN));
+  const db = t.db;
 
   return {
     DB: db,
@@ -34,7 +31,7 @@ afterEach(() => {
 
 describe("worker fetch", () => {
   it("answers /health and sets CORS only for allowed origins", async () => {
-    const env = makeEnv();
+    const env = await makeEnv();
 
     const allowed = await worker.fetch(
       new Request("https://worker.test/health", { headers: { Origin: "http://localhost:8788" } }),
@@ -57,7 +54,7 @@ describe("worker fetch", () => {
         method: "OPTIONS",
         headers: { Origin: "https://family-agent.pages.dev" },
       }),
-      makeEnv(),
+      await makeEnv(),
     );
     expect(res.status).toBe(204);
     expect(res.headers.get("Access-Control-Allow-Origin")).toBe("https://family-agent.pages.dev");
@@ -69,13 +66,13 @@ describe("worker fetch", () => {
         method: "POST",
         body: JSON.stringify({ message: "hi" }),
       }),
-      makeEnv({ user: null }),
+      await makeEnv({ user: null }),
     );
     expect(res.status).toBe(401);
   });
 
   it("validates JSON object, required message, max length, and max body size", async () => {
-    const env = makeEnv();
+    const env = await makeEnv();
     const post = (body: string, extraHeaders: Record<string, string> = {}) =>
       worker.fetch(
         new Request("https://worker.test/api/chat", {
@@ -107,13 +104,14 @@ describe("worker fetch", () => {
         headers: { Authorization: `Bearer ${VALID_TOKEN}`, "Content-Type": "application/json" },
         body: JSON.stringify({ message: "hi" }),
       }),
-      makeEnv({ groqKey: "test-groq-key", ai }),
+      await makeEnv({ groqKey: "test-groq-key", ai }),
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       reply: "Vanakkam!",
       provider: "workers-ai",
       failedProviders: ["groq"],
+      actions: [],
     });
   });
 
@@ -124,7 +122,7 @@ describe("worker fetch", () => {
         headers: { Authorization: `Bearer ${VALID_TOKEN}`, "Content-Type": "application/json" },
         body: JSON.stringify({ message: "hi" }),
       }),
-      makeEnv({ user: { id: 2, name: "Amma", lang: "ta", daily_limit: null } }),
+      await makeEnv({ user: { id: 2, name: "Amma", lang: "ta", daily_limit: null } }),
     );
     expect(res.status).toBe(503);
     const body = (await res.json()) as { reply: string; provider: null; failedProviders: string[] };
@@ -133,8 +131,31 @@ describe("worker fetch", () => {
     expect(body.reply).toContain("மன்னிக்கவும்");
   });
 
+  it("saves a prefilter command end to end and reports the action", async () => {
+    const env = await makeEnv();
+    const res = await worker.fetch(
+      new Request("https://worker.test/api/chat", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${VALID_TOKEN}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "spent 450 on vegetables", source: "voice" }),
+      }),
+      env,
+    );
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      reply: "Logged ₹450 for vegetables.",
+      provider: "prefilter",
+      failedProviders: [],
+      actions: [{ tool: "add_expense", ok: true }],
+    });
+    const saved = await env.DB.prepare("SELECT amount_paise FROM expenses").first();
+    expect(saved).toEqual({ amount_paise: 45000 });
+    const src = await env.DB.prepare("SELECT DISTINCT source FROM chat_messages").all();
+    expect(src.results).toEqual([{ source: "voice" }]);
+  });
+
   it("returns 404 for unknown routes", async () => {
-    const res = await worker.fetch(new Request("https://worker.test/nope"), makeEnv());
+    const res = await worker.fetch(new Request("https://worker.test/nope"), await makeEnv());
     expect(res.status).toBe(404);
   });
 });

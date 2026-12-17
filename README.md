@@ -8,7 +8,7 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 | --- | --- |
 | M0 Accounts and skeleton | Done and live on Cloudflare's free tier (Dec 17, 2026) |
 | M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
-| M2 Agent and tools | Next |
+| M2 Agent and tools | Built and tested locally (Dec 18, 2026): 88 unit tests pass. Not deployed yet; live English and Tamil check pending. |
 | M3 to M7 | Not started |
 
 The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
@@ -36,9 +36,18 @@ Providers are tried in this order:
 
 Each try gets 10 seconds, and any error moves to the next. The providers before the last share a 25 second budget; once it is used up the rest are skipped (`skipped: time budget used up`). Workers AI, the last resort, always gets its full 10 seconds, so a reply takes at most about 35 seconds. A missing or blank key skips that provider.
 
-### Next: M2 (agent and tools)
+### M2: agent and tools
 
-Chat history (last 10 messages), regex fast paths for simple commands, and tools for reminders, lists and expenses, in English and Tamil. Done when "remind me to call the plumber tomorrow 10am", "add milk and eggs" and "spent 450 on vegetables" each save the right row.
+`POST /api/chat` now acts on what you say. The reply JSON also has `actions`, e.g. `[{"tool": "add_expense", "ok": true}]`, and the body can carry `"source": "pwa" | "voice"`.
+
+- **Fast paths, no LLM** (`src/agent/prefilter.ts`): "add milk and eggs", "show groceries", "bought milk", "spent 450 on vegetables", and Tamil ones such as "பால் மற்றும் முட்டை சேர்", "மளிகை லிஸ்ட் காட்டு", "பால் வாங்கியாச்சு", "காய்கறிக்கு 450 ரூபாய் செலவு". These save the daily LLM quota.
+- **Everything else goes to the LLM** (`src/agent/agent.ts`), which answers in JSON tool calls. A save can be confirmed in the same call; reading a list or a summary takes a second call. At most 3 LLM calls per message. If the LLM fails after something was saved, the reply still says what was saved.
+- **Tools** (`src/agent/tools/`): `add_reminder` (for me, a family member by name, or everyone; optional repeat every N days, weeks, months or years), `list_reminders`, `update_reminder` ("make it 7 instead"), `cancel_reminder`, `add_item`, `tick_item`, `show_list`, `add_expense`, `expense_summary`.
+- **History**: every turn is saved in `chat_messages`; the last 10 messages (plus their tool results) go with each request. History is private to each person.
+- Times are given to the model in IST with the next 7 dates, and stored in UTC. Money is stored in paise. Tamil expense words such as காய்கறி are stored as English categories so monthly totals group together.
+- No schema change: M2 uses the tables from `0001_init.sql`.
+
+Tests run against a real in-memory SQLite with the `0001` migration (`test/helpers/d1.ts`), so they check the actual rows.
 
 ### Watch-outs
 
@@ -103,7 +112,7 @@ cp .dev.vars.example .dev.vars   # add keys for local testing
 npm run db:migrate:local
 npm run user:add -- "Pavan" en   # local token
 npm run dev                      # http://localhost:8787
-npm test                         # 30 tests: router, auth, endpoints, config, IST time
+npm test                         # 88 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
 npm run typecheck
 ```
 

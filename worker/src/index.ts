@@ -1,9 +1,9 @@
 import { authenticate } from "./auth";
-import { systemPrompt } from "./agent/prompts";
+import { runAgent } from "./agent/agent";
 import type { Env } from "./env";
 import { providersFromEnv } from "./llm/providers";
-import { AllProvidersFailed, route } from "./llm/router";
-import { formatIst, nowSeconds } from "./util/time";
+import { AllProvidersFailed } from "./llm/router";
+import { nowSeconds } from "./util/time";
 
 const MAX_MESSAGE_CHARS = 2000;
 const MAX_BODY_BYTES = 16_384;
@@ -58,12 +58,15 @@ export default {
       }
 
       let message: unknown;
+      let source: "pwa" | "voice" | null = null;
       try {
         const parsed: unknown = JSON.parse(rawBody);
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
           return json({ error: 'body must be JSON: {"message": "..."}' }, 400, cors);
         }
         message = (parsed as { message?: unknown }).message;
+        const src = (parsed as { source?: unknown }).source;
+        if (src === "pwa" || src === "voice") source = src;
       } catch {
         return json({ error: 'body must be JSON: {"message": "..."}' }, 400, cors);
       }
@@ -76,18 +79,20 @@ export default {
 
       const providers = providersFromEnv(env);
       try {
-        const result = await route(
-          [
-            { role: "system", content: systemPrompt(user, formatIst(nowSeconds())) },
-            { role: "user", content: message.trim() },
-          ],
+        const result = await runAgent({
+          db: env.DB,
+          user,
+          message: message.trim(),
           providers,
-        );
+          now: nowSeconds(),
+          source,
+        });
         return json(
           {
-            reply: result.text,
+            reply: result.reply,
             provider: result.provider,
-            failedProviders: result.attempts.map((a) => a.provider),
+            failedProviders: result.failedProviders,
+            actions: result.actions.map((a) => ({ tool: a.name, ok: a.result.ok })),
           },
           200,
           cors,
