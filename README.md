@@ -6,21 +6,51 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 
 | Milestone | State |
 | --- | --- |
-| M0 Accounts and skeleton | Code done. Needs your accounts and a deploy (steps below). |
-| M1 Auth and LLM router | Code done and tested locally. Needs your API keys. |
-| M2 to M7 | Not started |
+| M0 Accounts and skeleton | Done and live on Cloudflare's free tier (Dec 17, 2026) |
+| M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
+| M2 Agent and tools | Next |
+| M3 to M7 | Not started |
+
+The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
+
+- `/health` returns `ok`.
+- A wrong token gets 401.
+- A real chat is answered by Gemini.
+- With the Gemini key removed, Groq answers instead.
 
 What works now:
 
 - `GET /health` answers `ok`.
-- `POST /api/chat` with `Authorization: Bearer <token>` and `{"message": "..."}` returns `{"reply", "provider", "failedProviders"}`, where `failedProviders` lists the providers that failed or were skipped before one answered.
-- Wrong or missing token: 401. Empty message: 400. Every provider down: 503 with a friendly reply in the user's language.
-- Failover order: Gemini, Groq, OpenRouter (`:free`), then Workers AI. Any error or a 15 second wait moves to the next. A missing key skips that provider.
-- CORS only for `ALLOWED_ORIGIN`.
+- `POST /api/chat` with `Authorization: Bearer <token>` and `{"message": "..."}` returns `{"reply", "provider", "failedProviders"}`, where `failedProviders` lists the providers that failed or were skipped before one answered. A provider with no key is left out of that list.
+- Wrong or missing token: 401. Token format is checked first (16 to 128 URL-safe characters). Empty message: 400. Body over 16 KB: rejected. Every provider down: 503 with a friendly reply in the user's language.
+- CORS only for `ALLOWED_ORIGIN`, which accepts a comma-separated list.
+
+### LLM fallback
+
+Providers are tried in this order:
+
+1. Gemini (`gemini-3.5-flash-lite`)
+2. Groq (`openai/gpt-oss-120b`)
+3. OpenRouter (`google/gemma-4-31b-it:free`, `:free` models only)
+4. Workers AI (`@cf/google/gemma-4-26b-a4b-it`, free daily neurons, no key needed)
+
+Each try gets 10 seconds, and any error moves to the next. The providers before the last share a 25 second budget; once it is used up the rest are skipped (`skipped: time budget used up`). Workers AI, the last resort, always gets its full 10 seconds, so a reply takes at most about 35 seconds. A missing or blank key skips that provider.
+
+### Next: M2 (agent and tools)
+
+Chat history (last 10 messages), regex fast paths for simple commands, and tools for reminders, lists and expenses, in English and Tamil. Done when "remind me to call the plumber tomorrow 10am", "add milk and eggs" and "spent 450 on vegetables" each save the right row.
+
+### Watch-outs
+
+- Run every npm and Wrangler command from `worker/`. The root folder has no `package.json`.
+- `0001_init.sql` is already applied to the live database, so any table change goes in a new `0002_*.sql` migration.
+- `DAILY_LIMIT` is set to 50, but the per-person counter isn't enforced until M7.
+- If Wrangler errors about esbuild or workerd, run `npm install-scripts approve esbuild workerd`.
+- Keys live only in Cloudflare secrets and your local `.dev.vars`, which is git-ignored. Never commit them: this repo is public.
 
 ## One-time setup (on your laptop, about 30 minutes)
 
-You need Node.js 20 or later. No payment card anywhere.
+You need Node.js 20 or later (developed on Node 24). No payment card anywhere.
 
 1. **Accounts and keys** (all free, no billing):
    - Cloudflare: <https://dash.cloudflare.com/sign-up>
@@ -73,7 +103,7 @@ cp .dev.vars.example .dev.vars   # add keys for local testing
 npm run db:migrate:local
 npm run user:add -- "Pavan" en   # local token
 npm run dev                      # http://localhost:8787
-npm test                         # router and IST time tests
+npm test                         # 30 tests: router, auth, endpoints, config, IST time
 npm run typecheck
 ```
 
