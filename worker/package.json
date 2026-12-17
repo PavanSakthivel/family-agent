@@ -1,0 +1,24 @@
+{
+  "name": "family-agent-worker",
+  "version": "1.0.0",
+  "directories": {
+    "test": "test"
+  },
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc",
+    "db:migrate:local": "wrangler d1 migrations apply family-agent-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply family-agent-db --remote",
+    "user:add": "node scripts/create-user.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261211.1",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
+  },
+  "private": true,
+  "type": "module"
+}
