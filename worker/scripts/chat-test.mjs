@@ -1,7 +1,8 @@
 // Chat with the test app from a terminal: node scripts/chat-test.mjs
+// Another address, such as `wrangler dev`: set CHAT_URL=http://localhost:8787/api/chat
 import { createInterface } from "node:readline";
 
-const URL_CHAT = "https://family-agent-test.pavan-home.workers.dev/api/chat";
+const URL_CHAT = process.env.CHAT_URL ?? "https://family-agent-test.pavan-home.workers.dev/api/chat";
 const rl = createInterface({ input: process.stdin, output: process.stdout });
 let closed = false;
 rl.on("close", () => (closed = true));
