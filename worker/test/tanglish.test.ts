@@ -97,6 +97,27 @@ describe("M2 done check: Tanglish", () => {
     for (const i of [0, 3]) expect(rules[i]).not.toContain("write the reply in plain English");
   });
 
+  it("tells the model that calling Amma is not a reminder for Amma", async () => {
+    const llm = scripted(['{"reply":"Seri."}']);
+    await chat("amma ku call panna remind pannu", [llm]);
+    expect(llm.calls[0][0].content).toContain("Someone named only in what has to be done is not who it is for");
+  });
+
+  it("saves 'amma ku call panna' for the person writing, even when the model says it is for Amma", async () => {
+    const call = (text: string) => `{"calls":[{"name":"add_reminder","args":{"text":"${text}","due_ist":"2026-12-18 16:00","for":"Amma"}}],"reply":"Amma ku remind pannuren."}`;
+    const me = '{"reply":"Seri, ungaluku remind pannuren."}';
+    t.rows("INSERT INTO users (name, token_hash, lang, created_at) VALUES ('Amma', 'h-amma', 'ta', 0) RETURNING id");
+    const said = await chat("naalaiku 4 pm ku amma ku call panna remind pannu", [scripted([call("call panna"), me])]);
+    expect(said.reply).toBe("Seri, ungaluku remind pannuren.");
+    await chat("ammaku phone pannanum, naalaiku 4 pm ku remind pannu", [scripted([call("amma ku phone"), me])]);
+    await chat("amma ku naalaiku 4 pm ku marundhu saapida remind pannu", [scripted([call("marundhu saapida")])]);
+    expect(t.rows("SELECT u.name, r.text FROM reminders r JOIN users u ON u.id = r.recipient_id ORDER BY r.id")).toEqual([
+      { name: "Pavan", text: "Amma ku call panna" },
+      { name: "Pavan", text: "amma ku phone" },
+      { name: "Amma", text: "marundhu saapida" },
+    ]);
+  });
+
   it("gives short answers the language of the message before them", () => {
     const earlier = ["plumber ku call panna remind pannu", "make it 7 instead", "ok"];
     for (const m of ["pm", "PM", "7", "7 pm", "7:30 a.m.", "yes", "ok!"]) expect(languageSource(m, earlier)).toBe("make it 7 instead");

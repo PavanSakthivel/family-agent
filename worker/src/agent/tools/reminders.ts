@@ -40,6 +40,15 @@ export async function resolveRecipients(ctx: ToolContext, who: unknown): Promise
   return row ? [row] : String(who);
 }
 
+/**
+ * "amma ku call panna remind pannu" means "remind me to call Amma", but models often read it as a reminder
+ * for Amma ("-ku" is also how you say who it is for). True when the message has that name as the one to contact.
+ */
+export function isOneToContact(message: string | undefined, name: string): boolean {
+  const n = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return !!n && new RegExp(`\\b${n}\\s*(?:u?k?ku)?\\s+(?:oru\\s+)?(?:call|phone|message|msg)\\s+pann(?:a|anum)\\b`, "i").test(message ?? "");
+}
+
 async function familyNames(ctx: ToolContext): Promise<string[]> {
   const all = await ctx.db.prepare("SELECT name FROM users ORDER BY id").all<{ name: string }>();
   return all.results.map((r) => r.name);
@@ -73,13 +82,16 @@ export const addReminder: Tool = {
     'add_reminder {"text": what to remind, "due_ist": "YYYY-MM-DD HH:MM", "for": "me" | a family name | ["Amma", "Appa"] | "everyone", ' +
     '"repeat"?: {"unit": "day"|"week"|"month"|"year", "every"?: N, "until_ist"?: "YYYY-MM-DD HH:MM"}}',
   async run(args, ctx) {
-    const text = str(args.text);
+    let text = str(args.text);
     if (!text) return fail("text is required");
+    const who = Array.isArray(args.for) && args.for.length === 1 ? args.for[0] : args.for;
+    const contact = typeof who === "string" && isOneToContact(ctx.message, who) ? who.trim() : null;
+    if (contact && !text.toLowerCase().includes(contact.toLowerCase())) text = `${contact} ku ${text}`;
     const dueAt = istToUnix(String(args.due_ist ?? ""));
     if (dueAt === null) return fail('due_ist must be "YYYY-MM-DD HH:MM" in IST');
     if (dueAt <= ctx.now) return fail(`that time (${unixToIst(dueAt)} IST) has already passed`);
 
-    const people = await resolveRecipients(ctx, args.for);
+    const people = await resolveRecipients(ctx, contact ? "me" : args.for);
     if (typeof people === "string") {
       return fail(`no family member called "${people}"; known names: ${(await familyNames(ctx)).join(", ")}. Ask who they mean.`);
     }
@@ -129,6 +141,8 @@ export const addReminder: Tool = {
     const saved = people.map((p, i) => ({ id: ids[i], for: p.id === ctx.user.id ? "me" : p.name }));
     return {
       ok: true,
+      // The reply written with the call would name the wrong person, so the model must write it again.
+      ...(contact ? { needs_followup: true } : {}),
       saved,
       text,
       due_ist: unixToIst(dueAt),
