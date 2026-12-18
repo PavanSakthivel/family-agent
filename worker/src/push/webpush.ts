@@ -145,8 +145,10 @@ export async function sendPush(
   fetchFn: typeof fetch = (...a) => fetch(...a),
 ): Promise<SendResult> {
   let error = "";
+  let body: Bytes | undefined;
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
+      body ??= await encryptPayload(payload, sub); // the slow part, so a second try reuses it
       const res = await fetchFn(sub.endpoint, {
         method: "POST",
         headers: {
@@ -156,10 +158,13 @@ export async function sendPush(
           TTL: "86400", // a phone that is off gets it when it is back, for up to a day
           Urgency: "high", // wakes a sleeping phone
         },
-        body: await encryptPayload(payload, sub),
+        body,
         signal: AbortSignal.timeout(10_000),
       });
-      if (res.ok) return { ok: true };
+      if (res.ok) {
+        await res.body?.cancel().catch(() => {}); // not read, so free the connection
+        return { ok: true };
+      }
       error = `HTTP ${res.status}: ${(await res.text()).slice(0, 150)}`;
       if (res.status === 404 || res.status === 410) return { ok: false, expired: true, error };
       if (res.status !== 429 && res.status < 500) break;

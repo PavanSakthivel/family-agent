@@ -69,6 +69,24 @@ describe("web push", () => {
     signed.mockRestore();
   });
 
+  it("encrypts once even when it tries twice, and lets go of the answer it doesn't read", async () => {
+    const made = vi.spyOn(crypto.subtle, "generateKey");
+    const bodies: unknown[] = [];
+    const cancel = vi.fn();
+    const f = (async (_u: string, init: RequestInit) => {
+      bodies.push(init.body);
+      return bodies.length === 1 ? new Response("", { status: 503 }) : new Response(new ReadableStream({ cancel }), { status: 201 });
+    }) as unknown as typeof fetch;
+    expect(await sendPush(sub, "hi", vapid, 1000, f)).toEqual({ ok: true });
+    expect(made).toHaveBeenCalledTimes(1);
+    expect(bodies[1]).toEqual(bodies[0]);
+    expect(cancel).toHaveBeenCalledTimes(1);
+    made.mockRestore();
+    // 65 bytes, but not a real key: an error to record, not a crash.
+    const broken = { ...sub, p256dh: toBase64Url(new Uint8Array(65).fill(4)) };
+    expect(await sendPush(broken, "hi", vapid, 1000, f)).toMatchObject({ ok: false, expired: false });
+  });
+
   it("retries a hiccup once, reports an expired device, and doesn't retry a refusal", async () => {
     const reply = (...statuses: number[]) => {
       const f = vi.fn(async () => new Response("why", { status: statuses.shift() ?? 500 }));
