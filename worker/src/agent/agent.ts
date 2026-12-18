@@ -7,7 +7,7 @@ import { isTamil, prefilter } from "./prefilter";
 import { onMyMind } from "./mind";
 import { describeFamily, loadFamily } from "./people";
 import { languageRule, systemPrompt } from "./prompts";
-import { type Speech, speechFor } from "./speech";
+import { needsTamilScript, type Speech, speechFor, toTamilScript } from "./speech";
 import { speakable, spokenWord } from "./spoken-words";
 import { isTanglish } from "./tanglish";
 import { getTool, runTool, type ToolResult } from "./tools";
@@ -159,6 +159,14 @@ export async function runAgent(opts: {
     } catch (err) {
       // The tools may already have saved something, so the person must still get the reply (a retry would duplicate it).
       console.error("saving chat history failed:", err);
+    }
+    if (voice && needsTamilScript(reply, spoken)) {
+      try {
+        const { text } = await route(toTamilScript(reply), opts.providers, opts.routeOpts);
+        if (isTamil(text) && !/[{}]/.test(text)) spoken = text.trim();
+      } catch {
+        // Everything is saved already: an imperfect voice is better than an error.
+      }
     }
     return { reply, provider, failedProviders, actions, ...(voice ? { speech: speechFor(reply, spoken) } : {}) };
   };

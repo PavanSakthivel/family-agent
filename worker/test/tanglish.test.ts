@@ -158,6 +158,22 @@ describe("M2 done check: Tanglish", () => {
     expect(llm.calls).toHaveLength(1);
   });
 
+  it("asks for Tamil script when a spoken Tanglish reply comes without it", async () => {
+    const voice = (replies: string[], source = "voice") => {
+      const llm = scripted(replies);
+      return runAgent({ db: t.db, user: pavan, message: "car key enga?", providers: [llm], now: NOW, source, routeOpts: { timeoutMs: 1000 } }).then((r) => ({ ...r, calls: llm.calls.length }));
+    };
+    const reply = '{"reply":"Car key unga bag la iruku."}';
+    expect(await voice([reply, "கார் கீ உங்க பேக்ல இருக்கு."])).toMatchObject({ calls: 2, reply: "Car key unga bag la iruku.", speech: { text: "கார் கீ உங்க பேக்ல இருக்கு.", lang: "ta-IN" } });
+    for (const bad of ["Car key bag la", '{"speech":"கார்"}']) {
+      expect((await voice([reply, bad])).speech).toEqual({ text: "Car key unga bag la iruku.", lang: "ta-IN" });
+    }
+    expect((await voice([reply])).speech?.lang).toBe("ta-IN"); // the second call failed: still a reply
+    expect((await voice(['{"reply":"Bag la iruku.","speech":"பேக்ல இருக்கு."}'])).calls).toBe(1);
+    expect(await voice([reply], "pwa")).toMatchObject({ calls: 1 });
+    for (const m of ["car key enga?", "yaaru vandhaanga", "eppadi irukeenga"]) expect(replyLanguage(m)).toBe("tanglish");
+  });
+
   it("gives short answers the language of the message before them", () => {
     const earlier = ["plumber ku call panna remind pannu", "make it 7 instead", "ok"];
     for (const m of ["pm", "PM", "7", "7 pm", "7:30 a.m.", "yes", "ok!"]) expect(languageSource(m, earlier)).toBe("make it 7 instead");

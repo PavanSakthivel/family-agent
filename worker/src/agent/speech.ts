@@ -7,6 +7,22 @@ export interface Speech {
   lang: "ta-IN" | "en-IN";
 }
 
+/** True when a Tanglish reply has no Tamil-script version yet, so a voice would mispronounce it. */
+export function needsTamilScript(reply: string, spoken: string | null): boolean {
+  return !isTamil(reply) && isTanglish(reply) && !(spoken && isTamil(spoken));
+}
+
+/** Asks for the Tamil-script version alone, for when the model left it out. */
+export const toTamilScript = (reply: string) => [
+  {
+    role: "system" as const,
+    content:
+      "Rewrite the Tanglish text in Tamil script for a Tamil text-to-speech voice. Same words and meaning, everyday spoken Tamil with correct spelling. " +
+      "Write English words the way they sound in Tamil script, and numbers and times as spoken words. Answer with only the rewritten text.",
+  },
+  { role: "user" as const, content: reply },
+];
+
 /**
  * Text-to-speech voices read Tamil script well but guess badly at Tanglish ("ezhundhen", "elunthen"),
  * so a Tanglish reply is shown as typed and spoken from Tamil script.
