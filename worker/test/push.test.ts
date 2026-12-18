@@ -15,7 +15,7 @@ const RFC = {
 const pub = fromBase64Url(RFC.serverPublic);
 const key = { x: toBase64Url(pub.slice(1, 33)), y: toBase64Url(pub.slice(33)), d: RFC.serverPrivate };
 const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: RFC.p256dh, auth: RFC.auth };
-const vapid = { key, subject: "https://example.com" };
+const vapid = { key, subject: "https://example.com", get headers() { return new Map<string, Promise<string>>(); } };
 
 describe("web push", () => {
   it("encrypts exactly like the example in the standard", async () => {
@@ -55,6 +55,18 @@ describe("web push", () => {
   it("reads the stored key, and refuses a broken one", () => {
     expect(parseVapidKey(JSON.stringify({ kty: "EC", crv: "P-256", ...key }))).toEqual(key);
     for (const bad of [undefined, "", "abc", "{}", "null", JSON.stringify({ ...key, d: "AA" })]) expect(parseVapidKey(bad)).toBeNull();
+  });
+
+  it("signs once per push service in a run, because the free plan allows only 10 ms of processor time", async () => {
+    const signed = vi.spyOn(crypto.subtle, "sign");
+    const run = { ...vapid, headers: new Map<string, Promise<string>>() };
+    const sent: string[] = [];
+    const fetched = (async (_u: string, init: any) => { sent.push(init.headers.Authorization); return new Response("", { status: 201 }); }) as unknown as typeof fetch;
+    const apple = { ...sub, endpoint: "https://web.push.apple.com/x" };
+    await Promise.all([sub, { ...sub, endpoint: `${sub.endpoint}2` }, apple, apple].map((s) => sendPush(s, "hi", run, 1000, fetched)));
+    expect(signed.mock.calls.filter(([a]) => (a as any).name === "ECDSA")).toHaveLength(2);
+    expect(new Set(sent).size).toBe(2);
+    signed.mockRestore();
   });
 
   it("retries a hiccup once, reports an expired device, and doesn't retry a refusal", async () => {

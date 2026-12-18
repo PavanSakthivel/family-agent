@@ -120,13 +120,27 @@ export function isValidSubscription(s: Subscription): boolean {
   }
 }
 
+export interface Vapid {
+  key: VapidKey;
+  subject: string;
+  /** Signed headers by push service, shared by one run's sends: signing is the slowest part, and one covers them all. */
+  headers: Map<string, Promise<string>>;
+}
+
+function signedHeader(endpoint: string, vapid: Vapid, now: number): Promise<string> {
+  const origin = new URL(endpoint).origin;
+  let header = vapid.headers.get(origin);
+  if (!header) vapid.headers.set(origin, (header = vapidHeader(endpoint, vapid.key, vapid.subject, now)));
+  return header;
+}
+
 export type SendResult = { ok: true } | { ok: false; expired: boolean; error: string };
 
 /** Sends one notification. Tries a second time when the push service has a hiccup; the notification's tag stops a double. */
 export async function sendPush(
   sub: Subscription,
   payload: string,
-  vapid: { key: VapidKey; subject: string },
+  vapid: Vapid,
   now: number,
   fetchFn: typeof fetch = (...a) => fetch(...a),
 ): Promise<SendResult> {
@@ -136,7 +150,7 @@ export async function sendPush(
       const res = await fetchFn(sub.endpoint, {
         method: "POST",
         headers: {
-          Authorization: await vapidHeader(sub.endpoint, vapid.key, vapid.subject, now),
+          Authorization: await signedHeader(sub.endpoint, vapid, now),
           "Content-Encoding": "aes128gcm",
           "Content-Type": "application/octet-stream",
           TTL: "86400", // a phone that is off gets it when it is back, for up to a day

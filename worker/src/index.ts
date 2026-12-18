@@ -176,7 +176,7 @@ export default {
       return;
     }
     const now = nowSeconds();
-    const vapid = { key, subject: env.VAPID_SUBJECT ?? "https://github.com/PavanSakthivel/family-agent" };
+    const vapid = { key, subject: env.VAPID_SUBJECT ?? "https://github.com/PavanSakthivel/family-agent", headers: new Map<string, Promise<string>>() };
     const { sent, failed } = await runReminders(env.DB, now, (sub, payload) => sendPush(sub, payload, vapid, now));
     if (sent || failed) console.log(`reminders: ${sent} sent, ${failed} failed`);
   },
