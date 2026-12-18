@@ -31,8 +31,8 @@ const HOUR_WORDS = [
 export function ampmUnclear(message: string, hour: number): boolean {
   if (DAY_PART.test(message)) return false;
   const h12 = hour % 12;
-  // A number that is not part of a longer number, a date ("7th") or a length of time ("1 hour").
-  const numbers = message.matchAll(/(?<![\d:.])(\d{1,2})(?:[:.]\d{2})?(?![\d:])(?!\s*(?:st|nd|rd|th|hours?|hrs?|mins?|minutes?|days?|weeks?|months?|மணி\s*நேர|நிமிட|நாள்))/gi);
+  // A number that is not part of a longer number, a date ("7th", "18/07", "2026-12-07") or a length of time ("1 hour").
+  const numbers = message.matchAll(/(?<![\d:./-])(\d{1,2})(?:[:.]\d{2})?(?![\d:]|\/\d|-\d{1,2}[-/])(?!\s*(?:st|nd|rd|th|hours?|hrs?|mins?|minutes?|days?|weeks?|months?|மணி\s*நேர|நிமிட|நாள்))/gi);
   for (const m of numbers) {
     const n = Number(m[1]);
     if (n >= 1 && n <= 12 && n % 12 === h12) return true;

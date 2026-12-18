@@ -9,6 +9,8 @@ describe("ampmUnclear", () => {
     ["I am free at 7", 19],
     ["make it seven", 7],
     ["make it 12", 0],
+    ["sometime 6-7", 18],
+    ["18/12 at 7", 7],
     ["7 ku maathu", 7],
     ["7 மணிக்கு மாற்று", 19],
     ["ஏழு மணிக்கு மாற்று", 7],
@@ -27,5 +29,9 @@ describe("ampmUnclear", () => {
     ["one hour later", 13],
     ["move it to the 7th", 7],
     ["yes", 7],
+    ["move it to 2026-12-07", 7],
+    ["18/07 ku maathu", 7],
+    ["move it to 7/12", 7],
+    ["move it to 7-12-2026", 7],
   ])("%s (%i:00) is clear", (m, h) => expect(ampmUnclear(m, h)).toBe(false));
 });
