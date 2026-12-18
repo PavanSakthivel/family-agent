@@ -124,30 +124,46 @@ export const addReminder: Tool = {
       repeat = { unit, every, untilAt };
     }
 
-    // One transaction for everyone, so a failure can't leave only some people reminded.
+    // One transaction for everyone, so a failure can't leave only some people reminded. A message that arrives twice
+    // (a double tap on Send) finds the reminder already waiting and doesn't save it again.
+    const same = `r.status = 'pending' AND r.created_by = ?1 AND r.recipient_id = ?2 AND lower(r.text) = lower(?3) AND r.due_at = ?4
+                  AND s.repeat_unit IS ?5 AND s.repeat_every IS ?6 AND s.until_at IS ?7`;
+    const existing = `SELECT r.id FROM reminders r LEFT JOIN reminder_series s ON s.id = r.series_id WHERE ${same}`;
     const stmts: D1PreparedStatement[] = [];
     for (const p of people) {
-      if (repeat) {
-        stmts.push(
-          ctx.db
-            .prepare(
-              `INSERT INTO reminder_series (created_by, recipient_id, text, first_due_at, repeat_unit, repeat_every, until_at, created_at)
-               VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
-            )
-            .bind(ctx.user.id, p.id, textFor(p), dueAt, repeat.unit, repeat.every, repeat.untilAt, ctx.now),
-        );
-      }
-      // For a repeat, last_insert_rowid() is the series row inserted just above.
+      const key = [ctx.user.id, p.id, textFor(p), dueAt, repeat?.unit ?? null, repeat?.every ?? null, repeat?.untilAt ?? null];
       stmts.push(
-        ctx.db
-          .prepare(
-            `INSERT INTO reminders (created_by, recipient_id, text, due_at, series_id, occurrence, created_at)
-             VALUES (?1, ?2, ?3, ?4, ${repeat ? "last_insert_rowid()" : "NULL"}, 0, ?5) RETURNING id`,
-          )
-          .bind(ctx.user.id, p.id, textFor(p), dueAt, ctx.now),
+        ...(repeat
+          ? [
+              ctx.db
+                .prepare(
+                  `INSERT INTO reminder_series (created_by, recipient_id, text, first_due_at, repeat_unit, repeat_every, until_at, created_at)
+                   SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8 WHERE NOT EXISTS (${existing})`,
+                )
+                .bind(...key, ctx.now),
+              // The series just inserted is the only one that has no reminder yet.
+              ctx.db
+                .prepare(
+                  `INSERT INTO reminders (created_by, recipient_id, text, due_at, series_id, occurrence, created_at)
+                   SELECT s.created_by, s.recipient_id, s.text, s.first_due_at, s.id, 0, ?1 FROM reminder_series s
+                   WHERE s.created_by = ?2 AND NOT EXISTS (SELECT 1 FROM reminders r WHERE r.series_id = s.id)`,
+                )
+                .bind(ctx.now, ctx.user.id),
+            ]
+          : [
+              ctx.db
+                .prepare(
+                  `INSERT INTO reminders (created_by, recipient_id, text, due_at, occurrence, created_at)
+                   SELECT ?1, ?2, ?3, ?4, 0, ?8 WHERE NOT EXISTS (${existing})`,
+                )
+                .bind(...key, ctx.now),
+            ]),
+        ctx.db.prepare(`${existing} ORDER BY r.id LIMIT 1`).bind(...key),
       );
     }
-    const ids = (await ctx.db.batch<{ id: number }>(stmts)).flatMap((r) => r.results.map((row) => row.id));
+    const results = await ctx.db.batch<{ id: number }>(stmts);
+    const perPerson = stmts.length / people.length;
+    const ids = people.map((_, i) => results[(i + 1) * perPerson - 1].results[0].id);
     const saved = people.map((p, i) => ({ id: ids[i], for: p.id === ctx.user.id ? "me" : p.name }));
     return {
       ok: true,

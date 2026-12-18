@@ -66,6 +66,30 @@ describe("reminders", () => {
     expect(t.rows("SELECT series_id, occurrence, status FROM reminders")).toEqual([{ series_id: s.id, occurrence: 0, status: "pending" }]);
   });
 
+  it("saves a message that arrives twice only once, but keeps reminders that differ", async () => {
+    const add = (extra: object = {}, who = pavan) =>
+      runTool("add_reminder", { text: "take a shower", due_ist: "2026-12-18 10:00", for: "me", ...extra }, who) as Promise<any>;
+    const first = await add();
+    expect((await Promise.all([add(), add({ text: "Take a shower" })])).map((r) => r.saved)).toEqual([first.saved, first.saved]);
+    const daily = { repeat: { unit: "day" } };
+    const series = await add(daily);
+    expect(series.saved[0].id).not.toBe(first.saved[0].id);
+    expect((await add(daily)).saved).toEqual(series.saved);
+    expect((await add({ ...daily, for: "everyone" })).saved).toEqual([...series.saved, { id: 3, for: "Amma" }]);
+    expect(t.rows("SELECT id FROM reminder_series")).toHaveLength(2);
+    expect(t.rows("SELECT id FROM reminders")).toHaveLength(3);
+
+    await add({ due_ist: "2026-12-18 11:00" });
+    await add({ text: "eat" });
+    await add({ repeat: { unit: "day", every: 2 } });
+    await add({ repeat: { unit: "day", until_ist: "2026-12-30 10:00" } });
+    await add({}, amma);
+    expect(t.rows("SELECT id FROM reminders")).toHaveLength(8);
+
+    await runTool("cancel_reminder", { id: first.saved[0].id }, pavan);
+    expect((await add()).saved[0].id).toBe(9); // set again after cancelling
+  });
+
   it("lists, updates and cancels only reminders you set or receive", async () => {
     await runTool("add_reminder", { text: "call the plumber", due_ist: "2026-12-18 10:00" }, pavan);
     await runTool("add_reminder", { text: "temple", due_ist: "2026-12-20 06:00", repeat: { unit: "week" } }, amma);
@@ -118,7 +142,7 @@ describe("reminder edge cases", () => {
     expect(t.rows("SELECT id FROM reminders")).toHaveLength(0);
     const r = (await runTool("add_reminder", { ...base, for: ["Amma", "me", "amma"] }, pavan)) as any;
     expect(r.saved).toEqual([{ id: 1, for: "Amma" }, { id: 2, for: "me" }]);
-    await runTool("add_reminder", { ...base, for: ["Amma", "Paati"] }, pavan);
+    await runTool("add_reminder", { ...base, due_ist: "2026-12-19 18:00", for: ["Amma", "Paati"] }, pavan);
     expect(t.rows("SELECT recipient_id, text FROM reminders WHERE id > 2 ORDER BY id")).toEqual([
       { recipient_id: 2, text: base.text },
       { recipient_id: 1, text: `Paati: ${base.text}` },

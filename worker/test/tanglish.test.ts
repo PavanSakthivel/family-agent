@@ -113,7 +113,7 @@ describe("M2 done check: Tanglish", () => {
     expect(said.reply).toBe("Seri, ungaluku remind pannuren.");
     await chat("ammaku phone pannanum, naalaiku 4 pm ku remind pannu", [scripted([call("amma ku phone"), me])]);
     await chat("amma ku naalaiku 4 pm ku marundhu saapida remind pannu", [scripted([call("marundhu saapida")])]);
-    await chat("amma ku naalaiku 4 pm ku call panna remind pannu", [scripted([call("call panna"), me])]);
+    await chat("amma ku naalaiku 5 pm ku call panna remind pannu", [scripted([call("call panna").replace("16:00", "17:00"), me])]);
     await chat("amma ku naalaiku kaalaila 4 maniku doctor ku call panna remind pannu", [scripted([call("doctor ku call panna")])]);
     expect(t.rows("SELECT u.name, r.text FROM reminders r JOIN users u ON u.id = r.recipient_id ORDER BY r.id")).toEqual([
       { name: "Pavan", text: "Amma ku call panna" },
@@ -134,7 +134,7 @@ describe("M2 done check: Tanglish", () => {
     const call = (text: string, who = "me") => `{"calls":[{"name":"add_reminder","args":{"text":"${text}","due_ist":"2026-12-18 21:00","for":"${who}"}}],"reply":"Seri."}`;
     const told = '{"reply":"Seri, Amma ku solla ungaluku nyabagam paduthuren."}';
     const medicine = "amma ku naalaiku 9 pm ku marundhu saapida remind pannu";
-    for (const who of ["me", "Amma"]) expect((await chat(medicine, [scripted([call("marundhu saapida", who), told])])).reply).toContain("Amma ku solla");
+    for (const who of ["me", "Amma"]) expect((await chat(medicine, [scripted([call("marundhu saapida", who).replace("21:00", who === "me" ? "21:00" : "21:30"), told])])).reply).toContain("Amma ku solla");
     await chat("ammaku marundhu vaanganum, naalaiku 9 pm ku remind pannu", [scripted([call("amma ku marundhu vaanganum")])]);
     await chat("plumber ku call panna naalaiku 9 pm ku remind pannu", [scripted([call("plumber ku call panna")])]);
 
