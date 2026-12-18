@@ -27,8 +27,19 @@ export function isBankSecret(text: string): boolean {
   );
 }
 
-async function own(ctx: ToolContext, id: number): Promise<Note | null> {
-  return (await notesQuery(ctx.db, ctx.user.id).all<Note>()).results.find((n) => n.id === id) ?? null;
+/**
+ * A note this person may change or delete: their own, or any shared one. Shared facts belong to the whole
+ * family on purpose, so whoever notices the wifi password changed can correct it.
+ */
+async function editable(ctx: ToolContext, by: { id: number } | { text: string }): Promise<Pick<Note, "id" | "text" | "shared"> | null> {
+  return ctx.db
+    .prepare(
+      `SELECT id, text, shared FROM notes
+       WHERE (user_id = ?1 OR shared = 1) AND ${"id" in by ? "id = ?2" : "lower(text) = lower(?2)"}
+       ORDER BY updated_at DESC, id DESC LIMIT 1`,
+    )
+    .bind(ctx.user.id, "id" in by ? by.id : by.text)
+    .first();
 }
 
 export const remember: Tool = {
@@ -42,12 +53,15 @@ export const remember: Tool = {
       return fail("bank PINs, passwords, OTPs, and card or Aadhaar numbers are never saved, to keep them safe. Say so kindly.");
     }
     const shared = args.shared === true || args.shared === "true";
-    const same = (await notesQuery(ctx.db, ctx.user.id).all<Note>()).results.find((n) => n.text.toLowerCase() === text.toLowerCase());
-    const replaces = args.replaces === undefined || args.replaces === null ? (same?.id ?? null) : int(args.replaces);
-    if (args.replaces !== undefined && args.replaces !== null && replaces === null) return fail("replaces must be a note id");
-    if (replaces !== null) {
-      const old = await own(ctx, replaces);
-      if (!old) return fail(`there is no note ${replaces}; leave "replaces" out to save a new one`);
+    let old: Awaited<ReturnType<typeof editable>>;
+    if (args.replaces === undefined || args.replaces === null) old = await editable(ctx, { text });
+    else {
+      const id = int(args.replaces);
+      if (id === null) return fail("replaces must be a note id");
+      old = await editable(ctx, { id });
+      if (!old) return fail(`there is no note ${id}; leave "replaces" out to save a new one`);
+    }
+    if (old) {
       // A changed fact keeps who can see it, unless they now ask to share it. It never becomes private by accident.
       await ctx.db
         .prepare("UPDATE notes SET text = ?1, shared = MAX(shared, ?2), updated_at = ?3 WHERE id = ?4")
@@ -91,7 +105,7 @@ export const forget: Tool = {
   async run(args, ctx) {
     const id = int(args.id);
     if (id === null) return fail("id must be a note id; use recall to find it");
-    const note = await own(ctx, id);
+    const note = await editable(ctx, { id });
     if (!note) return fail(`there is no note ${id}; use recall to find it`);
     await ctx.db.prepare("DELETE FROM notes WHERE id = ?1").bind(id).run();
     return { ok: true, text: note.text };

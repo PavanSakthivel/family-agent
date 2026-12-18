@@ -93,6 +93,23 @@ describe("facts to remember", () => {
     }
   });
 
+  it("can change and forget an old fact when there are hundreds of newer ones", async () => {
+    await tool(pavan, "remember", { text: "locker key is with Appa" });
+    for (let i = 0; i < 500; i++) t.rows("INSERT INTO notes (user_id, text, created_at, updated_at) VALUES (1, ?1, ?2, ?2) RETURNING id", `n${i}`, NOW + 1 + i);
+    expect(await tool(pavan, "remember", { text: "Locker key is with appa" })).toMatchObject({ ok: true, id: 1 }); // not saved twice
+    t.rows("UPDATE notes SET updated_at = 1 WHERE id = 1 RETURNING id");
+    expect(await tool(pavan, "remember", { text: "locker key is with me", replaces: 1 })).toMatchObject({ ok: true, id: 1 });
+    t.rows("UPDATE notes SET updated_at = 1 WHERE id = 1 RETURNING id");
+    expect((await tool(hema, "forget", { id: 1 })).ok).toBe(false); // private
+    expect((await tool(pavan, "forget", { id: 1 })).ok).toBe(true);
+  });
+
+  it("lets anyone in the family forget a shared fact", async () => {
+    await tool(pavan, "remember", { text: "wifi password is mango123", shared: true });
+    expect((await tool(hema, "forget", { id: 1 })).ok).toBe(true);
+    expect(t.rows("SELECT id FROM notes")).toEqual([]);
+  });
+
   it("never saves bank secrets, but saves ordinary numbers", async () => {
     for (const s of ["my ATM pin is 4321", "card number 4111 1111 1111 1111", "aadhaar 1234-5678-9012", "OTP 559911", "cvv is 123", "gpay password is abc"]) {
       expect(isBankSecret(s), s).toBe(true);
