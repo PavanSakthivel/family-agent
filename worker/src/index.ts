@@ -12,6 +12,14 @@ import { nowSeconds } from "./util/time";
 
 const MAX_MESSAGE_CHARS = 2000;
 const MAX_BODY_BYTES = 16_384;
+const MAX_PUSH_BYTES = 4_096;
+
+/** The body as text, or null when it is over the limit. Trusts Content-Length only to refuse early. */
+async function readBody(request: Request, maxBytes: number): Promise<string | null> {
+  if (Number(request.headers.get("Content-Length")) > maxBytes) return null;
+  const raw = await request.text();
+  return new TextEncoder().encode(raw).byteLength > maxBytes ? null : raw;
+}
 
 function corsHeaders(request: Request, env: Env): Record<string, string> {
   const origin = request.headers.get("Origin");
@@ -62,8 +70,8 @@ export default {
     if ((url.pathname === "/api/push/subscribe" || url.pathname === "/api/push/unsubscribe") && request.method === "POST") {
       const user = await authenticate(request, env);
       if (!user) return json({ error: "unauthorized" }, 401, cors);
-      const raw = await request.text();
-      if (raw.length > 4096) return json({ error: "request body is too large" }, 413, cors);
+      const raw = await readBody(request, MAX_PUSH_BYTES);
+      if (raw === null) return json({ error: `request body exceeds ${MAX_PUSH_BYTES} bytes` }, 413, cors);
       let body: any;
       try {
         body = JSON.parse(raw);
@@ -85,15 +93,8 @@ export default {
       const user = await authenticate(request, env);
       if (!user) return json({ error: "unauthorized" }, 401, cors);
 
-      const contentLength = Number(request.headers.get("Content-Length"));
-      if (Number.isFinite(contentLength) && contentLength > MAX_BODY_BYTES) {
-        return json({ error: `request body exceeds ${MAX_BODY_BYTES} bytes` }, 413, cors);
-      }
-
-      const rawBody = await request.text();
-      if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) {
-        return json({ error: `request body exceeds ${MAX_BODY_BYTES} bytes` }, 413, cors);
-      }
+      const rawBody = await readBody(request, MAX_BODY_BYTES);
+      if (rawBody === null) return json({ error: `request body exceeds ${MAX_BODY_BYTES} bytes` }, 413, cors);
 
       let message: unknown;
       let source: "pwa" | "voice" | null = null;

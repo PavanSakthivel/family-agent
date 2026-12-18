@@ -194,6 +194,15 @@ describe("push routes and the minute job", () => {
     expect(await subs(env)).toEqual([]);
   });
 
+  it("measures a push sign-up in bytes, and refuses a big one before reading it", async () => {
+    const env = await makeEnv();
+    expect((await call(env, "/api/push/subscribe", "அ".repeat(2000))).status).toBe(413); // 2,000 letters, 6,000 bytes
+    const said = new Request("https://worker.test/api/push/unsubscribe", { method: "POST", headers: { Authorization: `Bearer ${VALID_TOKEN}`, "Content-Length": "99999" }, body: JSON.stringify(good) });
+    const read = vi.spyOn(said, "text");
+    expect((await worker.fetch(said, env)).status).toBe(413);
+    expect(read).not.toHaveBeenCalled();
+  });
+
   it("serves the test page only on the test app", async () => {
     const live = await makeEnv();
     const test = { ...live, PUSH_TEST_PAGE: "1" };
