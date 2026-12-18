@@ -1,6 +1,7 @@
 import type { User } from "../auth";
 import { formatIst, istDay, IST_OFFSET_SECONDS } from "../util/time";
 import { isTamil } from "./prefilter";
+import { isTanglish } from "./tanglish";
 import { TOOLS } from "./tools";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -18,6 +19,9 @@ function nextDays(now: number): string {
 
 /** Set from the latest message alone, because models drift into the language of earlier turns. */
 export function languageRule(message: string): string {
+  if (isTanglish(message)) {
+    return 'The latest message is in Tanglish (Tamil in English letters), so write the reply in Tanglish too, like "Seri, naalaiku 7 AM ku maathiten" or "7 AM ah, 7 PM ah?". Not in plain English, and never in Tamil script; only names, list items and reminder texts may stay as they were saved.';
+  }
   return isTamil(message)
     ? "Write the reply in Tamil script, because the latest message is in Tamil script, even if earlier messages were not."
     : "Write the reply in English letters, never Tamil script, because the latest message is in English letters, even if earlier messages were in Tamil: English for English, Tanglish (Tamil in English letters) for Tanglish. Only names, list items and reminder texts may stay in Tamil script.";
@@ -34,7 +38,7 @@ export function systemPrompt(user: User, now: number, family: string[], message:
   const todayName = WEEKDAYS[new Date((now + IST_OFFSET_SECONDS) * 1000).getUTCDay()];
   return [
     "You are the family assistant for an Indian family. You help with reminders, shared lists (groceries, chores) and expenses.",
-    `You are talking to ${user.name}. Their preferred language is ${user.lang === "ta" ? "Tamil" : "English"}.`,
+    `You are talking to ${user.name}. If you can't tell the language of a message, use ${user.lang === "ta" ? "Tamil" : "English"}.`,
     `Family members (exact names): ${family.join(", ")}.`,
     `The current time is ${formatIst(now)}. Today is ${todayName} ${today}. Next days: ${nextDays(now)}. All times are IST (India Standard Time).`,
     "",

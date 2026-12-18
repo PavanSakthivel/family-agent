@@ -88,6 +88,15 @@ describe("M2 done check: Tanglish", () => {
     expect(t.rows("SELECT recipient_id, due_at FROM reminders")).toEqual([{ recipient_id: pavan.id, due_at: Date.UTC(2026, 11, 18, 4, 30) / 1000 }]);
   });
 
+  it("tells the model to answer Tanglish in Tanglish, on every call", async () => {
+    const llm = scripted(['{"calls":[{"name":"list_reminders","args":{}}]}', '{"reply":"Reminder edhuvum illa."}', '{"reply":"Hi!"}']);
+    await chat("enna reminder iruku", [llm]);
+    await chat("hello there", [llm]);
+    expect(llm.calls[0][0].content).toContain("write the reply in Tanglish too");
+    expect(llm.calls[1].at(-1)?.content).toContain("write the reply in Tanglish too");
+    expect(llm.calls[2][0].content).not.toContain("write the reply in Tanglish too");
+  });
+
   it("lets the LLM match another spelling when a tick misses", async () => {
     await chat("milk add pannu");
     const llm = scripted([
