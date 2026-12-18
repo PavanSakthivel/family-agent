@@ -116,6 +116,8 @@ export function replyLanguage(message: string): Lang {
   return isTamil(message) ? "ta" : isTanglish(message) ? "tanglish" : "en";
 }
 
+const OWN_WORDING = new Set(["add_item", "tick_item", "add_expense"]);
+
 /** Answers like "pm", "7" or "ok" have no language of their own. */
 const SHORT_ANSWER = /^(?:\d{1,2}(?:[:.]\d{2})?|[ap]\.?m\.?|yes|no|ok|okay|[\s.,!?])+$/i;
 
@@ -253,6 +255,19 @@ export async function runAgent(opts: {
     const allWritesOk = roundActions.every(
       (a) => a.result.ok && !a.result.needs_followup && getTool(a.name)?.kind === "write",
     );
+    // Models mix up small Tanglish endings: "paal vanganum" (need to buy) got "paal vaangiten" (I bought it) as the
+    // reply. For lists and expenses the app's own wording is always right, so use that.
+    const ownWording =
+      lang === "tanglish" &&
+      allWritesOk &&
+      skipped === 0 &&
+      actions.length === roundActions.length &&
+      roundActions.every((a) => OWN_WORDING.has(a.name) && a.result.ok && canSay(a.result.added) && canSay(a.result.ticked));
+    if (ownWording) {
+      reply = roundActions.map((a) => confirm(a.name, a.result, lang)).join("\n");
+      spoken = spokenConfirm(roundActions);
+      break;
+    }
     if (parsed.reply && allWritesOk && skipped === 0) {
       reply = parsed.reply;
       spoken = parsed.speech ?? null;

@@ -57,6 +57,14 @@ const SPOKEN: Record<string, string> = {
   soap: "சோப்",
   shampoo: "ஷாம்பூ",
   biscuit: "பிஸ்கட்",
+  // Amounts
+  packet: "பாக்கெட்",
+  packets: "பாக்கெட்",
+  kilo: "கிலோ",
+  kg: "கிலோ",
+  litre: "லிட்டர்",
+  liter: "லிட்டர்",
+  dozen: "டஜன்",
   // Expense categories
   vegetables: "காய்கறி",
   groceries: "மளிகை",
@@ -72,7 +80,7 @@ const SPOKEN: Record<string, string> = {
 /** The Tamil-script way to say an item, or null when a word isn't known (the LLM should say it then). */
 export function spokenWord(item: string): string | null {
   if (isTamil(item)) return item;
-  const words = item.toLowerCase().split(/\s+/).map((w) => (Object.hasOwn(SPOKEN, w) ? SPOKEN[w] : null));
+  const words = item.toLowerCase().split(/\s+/).map((w) => (/^\d+$/.test(w) ? w : Object.hasOwn(SPOKEN, w) ? SPOKEN[w] : null));
   return words.includes(null) ? null : words.join(" ");
 }
 

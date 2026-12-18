@@ -118,6 +118,12 @@ describe("M2 done check: Tanglish", () => {
     ]);
   });
 
+  it("never says something was bought when it was only added to the list", async () => {
+    const wrong = '{"calls":[{"name":"add_item","args":{"list":"groceries","items":["paal 2 packet"]}}],"reply":"Paal 2 packet vaangiten."}';
+    expect((await chat("paal 2 packet vanganum", [scripted([wrong])])).reply).toBe("Groceries list la add panniten: paal 2 packet.");
+    expect((await runAgent({ db: t.db, user: pavan, message: "thayir 1 kilo vanganum", providers: [scripted([wrong.replaceAll("paal 2 packet", "thayir 1 kilo")])], now: NOW, source: "voice" })).speech?.text).toBe("மளிகை லிஸ்ட்-ல் சேர்த்தேன்: தயிர் 1 கிலோ.");
+  });
+
   it("gives short answers the language of the message before them", () => {
     const earlier = ["plumber ku call panna remind pannu", "make it 7 instead", "ok"];
     for (const m of ["pm", "PM", "7", "7 pm", "7:30 a.m.", "yes", "ok!"]) expect(languageSource(m, earlier)).toBe("make it 7 instead");
