@@ -36,7 +36,7 @@ export function confirm(tool: string, r: ToolResult, lang: Lang): string {
       return say(`Cancelled: ${x.text}.`, `ரத்து செய்தேன்: ${x.text}.`, `Cancel panniten: ${x.text}.`);
     case "list_reminders": {
       const rs = x.reminders as { text: string; due_ist: string; for: string }[];
-      if (rs.length === 0) return say("No reminders coming up.", "நினைவூட்டல்கள் எதுவும் இல்லை.", "Reminder edhuvum illa.");
+      if (rs.length === 0) return say("No reminders coming up.", "நினைவூட்டல்கள் எதுவும் இல்லை.", "Ungaluku ippo reminder edhuvum illa.");
       return rs.map((m) => `• ${m.text}, ${when(m.due_ist)} ${say(`(for ${m.for})`, `(${m.for})`, `(${m.for})`)}`).join("\n");
     }
     case "add_item": {

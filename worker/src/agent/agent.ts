@@ -263,7 +263,12 @@ export async function runAgent(opts: {
       skipped === 0 &&
       actions.length === roundActions.length &&
       roundActions.every((a) => OWN_WORDING.has(a.name) && a.result.ok && canSay(a.result.added) && canSay(a.result.ticked));
-    if (ownWording) {
+    // An empty reminder list also needs no model: one answered "Neenga set pannirukka reminder illa, inga".
+    const only = roundActions[0];
+    const noReminders =
+      lang === "tanglish" && actions.length === 1 && only?.name === "list_reminders" && only.result.ok &&
+      Array.isArray(only.result.reminders) && only.result.reminders.length === 0;
+    if (ownWording || noReminders) {
       reply = roundActions.map((a) => confirm(a.name, a.result, lang)).join("\n");
       spoken = spokenConfirm(roundActions);
       break;

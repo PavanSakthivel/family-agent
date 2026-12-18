@@ -140,6 +140,12 @@ describe("M2 done check: Tanglish", () => {
     expect(t.rows("SELECT text FROM reminders ORDER BY id")).toEqual([{ text: "amma ku marundhu vaanganum" }, { text: "plumber ku call panna" }]);
   });
 
+  it("says plainly that there are no reminders", async () => {
+    const llm = scripted(['{"calls":[{"name":"list_reminders","args":{}}]}', '{"reply":"never used"}']);
+    expect((await chat("enna reminder iruku", [llm])).reply).toBe("Ungaluku ippo reminder edhuvum illa.");
+    expect(llm.calls).toHaveLength(1);
+  });
+
   it("gives short answers the language of the message before them", () => {
     const earlier = ["plumber ku call panna remind pannu", "make it 7 instead", "ok"];
     for (const m of ["pm", "PM", "7", "7 pm", "7:30 a.m.", "yes", "ok!"]) expect(languageSource(m, earlier)).toBe("make it 7 instead");
@@ -148,8 +154,8 @@ describe("M2 done check: Tanglish", () => {
   });
 
   it("tells the model to answer Tanglish in Tanglish, on every call", async () => {
-    const llm = scripted(['{"calls":[{"name":"list_reminders","args":{}}]}', '{"reply":"Reminder edhuvum illa."}', '{"reply":"Hi!"}']);
-    await chat("enna reminder iruku", [llm]);
+    const llm = scripted(['{"calls":[{"name":"expense_summary","args":{}}]}', '{"reply":"Selavu edhuvum illa."}', '{"reply":"Hi!"}']);
+    await chat("indha maasam evlo selavu aachu", [llm]);
     await chat("hello there", [llm]);
     expect(llm.calls[0][0].content).toContain("write the reply in Tanglish too");
     expect(llm.calls[0][0].content).toContain("address the person respectfully");
