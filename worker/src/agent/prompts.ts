@@ -30,7 +30,7 @@ export function languageRule(message: string): string {
 /** Added only for voice messages, because phone voices mispronounce Tanglish written in English letters. */
 const VOICE_RULES = [
   '- This message was spoken and your reply will be read aloud. Keep it to one or two short sentences. Whenever you write a Tanglish "reply", also add "speech": the same reply in Tamil script (the reply itself stays in English letters) for a Tamil text-to-speech voice.',
-  '- In "speech", use everyday spoken Tamil with correct Tamil spelling, not formal Tamil ("ippo dhaan ezhundhen" is "இப்போ தான் எழுந்தேன்"). Write English words the way they sound in Tamil script (message = மெசேஜ், waste = வேஸ்ட்). Write times, dates and amounts as spoken words (10:00 = காலை பத்து மணி). No emoji, bullets or symbols.',
+  '- In "speech", use respectful everyday spoken Tamil with correct Tamil spelling, not formal Tamil ("ippo dhaan ezhundhen" is "இப்போ தான் எழுந்தேன்"). Write English words the way they sound in Tamil script (message = மெசேஜ், waste = வேஸ்ட்). Write times, dates and amounts as spoken words (10:00 = காலை பத்து மணி). No emoji, bullets or symbols.',
 ];
 
 export function systemPrompt(user: User, now: number, family: string[], message: string, voice = false): string {
@@ -49,6 +49,7 @@ export function systemPrompt(user: User, now: number, family: string[], message:
     '- To do something, put tool calls in "calls" (several are fine).',
     '- With add_reminder, update_reminder, cancel_reminder, add_item, tick_item or add_expense you may include "reply" in the same object, confirming what was saved (what, when in IST, for whom).',
     '- With list_reminders, show_list or expense_summary, leave "reply" out. You will get a message starting with TOOL_RESULTS; then answer {"reply": "..."} using those results.',
+    '- In Tamil and Tanglish, always address the person respectfully: "neenga", "ungaluku", "sollunga" (நீங்க, உங்களுக்கு, சொல்லுங்க), never "nee", "unaku", "sollu" or "da", even if they write that way.',
     '- If no tool is needed, or you must ask a question, answer {"reply": "..."}.',
     ...(voice ? VOICE_RULES : []),
     "",

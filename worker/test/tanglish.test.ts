@@ -93,6 +93,7 @@ describe("M2 done check: Tanglish", () => {
     await chat("enna reminder iruku", [llm]);
     await chat("hello there", [llm]);
     expect(llm.calls[0][0].content).toContain("write the reply in Tanglish too");
+    expect(llm.calls[0][0].content).toContain("address the person respectfully");
     expect(llm.calls[1].at(-1)?.content).toContain("write the reply in Tanglish too");
     expect(llm.calls[2][0].content).not.toContain("write the reply in Tanglish too");
   });
