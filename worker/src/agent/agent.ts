@@ -187,7 +187,7 @@ export async function runAgent(opts: {
   const langFrom = languageSource(message, history.filter((r) => r.role === "user").map((r) => r.content));
   lang = replyLanguage(langFrom);
   const family = describeFamily(await loadFamily(db), user);
-  const mind = await onMyMind(db, user.id, now);
+  const mind = await onMyMind(db, user.id, now, message);
   const messages: ChatMessage[] = [
     { role: "system", content: systemPrompt(user, now, family, mind, langFrom, voice) },
     ...historyToMessages(history),

@@ -1,7 +1,10 @@
+import { describeNote, type Note, notesQuery, rankNotes } from "./notes";
 import { IST_OFFSET_SECONDS } from "../util/time";
 
 const MAX_REMINDERS = 6;
 const MAX_ITEMS = 12;
+const MAX_MATCHING_NOTES = 6;
+const MAX_NEWEST_NOTES = 6;
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
@@ -18,11 +21,13 @@ export function sayWhen(dueAt: number, now: number): string {
 }
 
 /**
- * What the assistant keeps in mind while chatting: this person's next reminders and the open shared lists.
- * Short on purpose, because every LLM call carries it. Only reminders for, or set by, this person.
+ * What the assistant keeps in mind while chatting: this person's next reminders, the open shared lists, and
+ * the saved facts that fit what they just said.
+ * Short on purpose, because every LLM call carries it. Only reminders for, or set by, this person,
+ * and only facts that are theirs or shared.
  */
-export async function onMyMind(db: D1Database, userId: number, now: number): Promise<string> {
-  const [reminders, items] = await db.batch<Record<string, any>>([
+export async function onMyMind(db: D1Database, userId: number, now: number, message: string): Promise<string> {
+  const [reminders, items, notes] = await db.batch<Record<string, any>>([
     db
       .prepare(
         `SELECT r.id, r.text, r.due_at, r.recipient_id, u.name AS for_name, COUNT(*) OVER () AS total
@@ -32,6 +37,7 @@ export async function onMyMind(db: D1Database, userId: number, now: number): Pro
       )
       .bind(userId),
     db.prepare("SELECT list, text FROM list_items WHERE done = 0 ORDER BY id DESC LIMIT 60"),
+    notesQuery(db, userId),
   ]);
   const more = (total: number, shown: number) => (total > shown ? ` (and ${total - shown} more)` : "");
   const rs = reminders.results;
@@ -46,5 +52,9 @@ export async function onMyMind(db: D1Database, userId: number, now: number): Pro
     const open = items.results.filter((i) => i.list === list).map((i) => i.text as string);
     lines.push(`- Open ${list}${more(open.length, MAX_ITEMS)}: ${open.slice(0, MAX_ITEMS).join(", ") || "none"}`);
   }
+  const all = notes.results as unknown as Note[];
+  const matching = rankNotes(all, message).filter((r) => r.score > 0).slice(0, MAX_MATCHING_NOTES).map((r) => r.note);
+  const shown = [...matching, ...all.filter((n) => !matching.includes(n)).slice(0, MAX_NEWEST_NOTES)];
+  lines.push(`- Facts they told you${more(all.length, shown.length)}: ${shown.map((n) => describeNote(n, userId)).join("; ") || "none"}`);
   return lines.join("\n");
 }

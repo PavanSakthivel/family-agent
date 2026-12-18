@@ -8,7 +8,7 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 | --- | --- |
 | M0 Accounts and skeleton | Done and live on Cloudflare's free tier (Dec 17, 2026) |
 | M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
-| M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 219 unit tests pass. Tanglish and spoken-reply text are checked on the test app, not deployed live yet. |
+| M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 226 unit tests pass. Tanglish and spoken-reply text are checked on the test app, not deployed live yet. |
 | M3 to M7 | Not started |
 
 The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
@@ -44,18 +44,19 @@ Each try gets 10 seconds, and any error moves to the next. The providers before 
 - **Tanglish** (`src/agent/tanglish.ts`): Tamil in English letters works in the same fast paths ("milk um egg um add pannu", "grocery list kaattu", "milk vaangiten", "kaikari ku 450 selavu") and gets Tanglish replies. Other Tanglish goes to the LLM, which is told common words and spellings.
 - **Voice replies** (`src/agent/speech.ts`): with `"source": "voice"` the response also has `speech`, e.g. `{"text": "இன்னும் வரல.", "lang": "ta-IN"}`. The screen shows Tanglish, but the phone should read out `speech.text` with a voice for `speech.lang`, because text-to-speech voices mispronounce Tanglish in English letters.
 - **Everything else goes to the LLM** (`src/agent/agent.ts`), which answers in JSON tool calls. A save can be confirmed in the same call; reading a list or a summary takes a second call. At most 3 LLM calls per message. If the LLM fails after something was saved, the reply still says what was saved.
-- **Tools** (`src/agent/tools/`): `add_reminder` (for me, a family member by name, several names, or everyone; optional repeat every N days, weeks, months or years), `list_reminders`, `update_reminder` ("make it 7 instead"), `cancel_reminder`, `add_item`, `tick_item`, `show_list`, `add_expense`, `expense_summary`.
+- **Tools** (`src/agent/tools/`): `add_reminder` (for me, a family member by name, several names, or everyone; optional repeat every N days, weeks, months or years), `list_reminders`, `update_reminder` ("make it 7 instead"), `cancel_reminder`, `add_item`, `tick_item`, `show_list`, `add_expense`, `expense_summary`, `remember`, `recall`, `forget`.
 - **History**: every turn is saved in `chat_messages`; the last 10 messages (plus their tool results) go with each request. History is private to each person.
 - Times are given to the model in IST with the next 7 dates, and stored in UTC. Money is stored in paise. Tamil expense words such as காய்கறி are stored as English categories so monthly totals group together.
-- One small schema change: `0002_user_called.sql` adds `users.called`, what the others call someone ("Amma"). Run `npm run db:migrate:remote` before deploying it live.
+- **Memory** (`src/agent/notes.ts`, table `notes`): "car key drawer la iruku, nyabagam vechuko" is saved with `remember`, changed or removed with `remember`/`forget`, and looked up with `recall`. Facts are private to the person unless they ask to share them with the family. Facts that fit the message, and the newest few, go with each LLM request. Bank PINs, passwords, OTPs, and card or Aadhaar numbers are refused.
+- Two schema changes: `0003_notes.sql` adds `notes`, and `0002_user_called.sql` adds `users.called`, what the others call someone ("Amma"). Run `npm run db:migrate:remote` before deploying them live.
 - A reminder for someone without a login is saved for the person writing, to pass it on ("Amma: lock the door").
 
-Tests run against a real in-memory SQLite with the `0001` migration (`test/helpers/d1.ts`), so they check the actual rows.
+Tests run against a real in-memory SQLite with the real migrations (`test/helpers/d1.ts`), so they check the actual rows.
 
 ### Watch-outs
 
 - Run every npm and Wrangler command from `worker/`. The root folder has no `package.json`.
-- `0001_init.sql` is already applied to the live database, so any table change goes in a new `0002_*.sql` migration.
+- `0001_init.sql` is already applied to the live database, so any table change goes in a new numbered migration.
 - `DAILY_LIMIT` is set to 50, but the per-person counter isn't enforced until M7.
 - If Wrangler errors about esbuild or workerd, run `npm install-scripts approve esbuild workerd`.
 - Keys live only in Cloudflare secrets and your local `.dev.vars`, which is git-ignored. Never commit them: this repo is public.
@@ -115,7 +116,7 @@ cp .dev.vars.example .dev.vars   # add keys for local testing
 npm run db:migrate:local
 npm run user:add -- "Pavan" en   # local token
 npm run dev                      # http://localhost:8787
-npm test                         # 219 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
+npm test                         # 226 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
 npm run typecheck
 ```
 

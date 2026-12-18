@@ -80,6 +80,15 @@ export function confirm(tool: string, r: ToolResult, lang: Lang): string {
       const total = `₹${x.total_rupees}`;
       return [say(`Spent in ${x.month}: ${total}`, `${x.month} மொத்த செலவு: ${total}`, `${x.month} motha selavu: ${total}`), ...lines].join("\n");
     }
+    case "remember":
+      return say(`Okay, I'll remember: ${x.text}.`, `சரி, ஞாபகம் வெச்சுக்கிறேன்: ${x.text}.`, `Seri, nyabagam vechukaren: ${x.text}.`);
+    case "recall": {
+      const facts = x.facts as { text: string }[];
+      if (facts.length === 0) return say("You haven't told me that yet.", "அதை இன்னும் நீங்க சொல்லல.", "Adha innum neenga sollala.");
+      return facts.slice(0, 10).map((f) => `• ${f.text}`).join("\n");
+    }
+    case "forget":
+      return say(`Okay, forgotten: ${x.text}.`, `சரி, மறந்துட்டேன்: ${x.text}.`, `Seri, marandhuten: ${x.text}.`);
     default:
       return say("Done.", "முடிந்தது.", "Mudinjiduchu.");
   }

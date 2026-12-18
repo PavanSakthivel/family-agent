@@ -2,6 +2,7 @@
 // Tests then check the actual rows the tools write.
 import migration from "../../migrations/0001_init.sql?raw";
 import migration2 from "../../migrations/0002_user_called.sql?raw";
+import migration3 from "../../migrations/0003_notes.sql?raw";
 import type { User } from "../../src/auth";
 
 // Loaded by a computed name so the Workers-only tsconfig doesn't need Node's types.
@@ -26,6 +27,7 @@ export function makeDb(): TestDb {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(migration);
   sqlite.exec(migration2);
+  sqlite.exec(migration3);
 
   const exec = (sql: string, params: unknown[]): D1Result<Row> => {
     const stmt = sqlite.prepare(sql);

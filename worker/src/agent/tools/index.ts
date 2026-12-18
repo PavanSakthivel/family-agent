@@ -1,5 +1,6 @@
 import { addExpense, expenseSummary } from "./expenses";
 import { addItem, showList, tickItem } from "./lists";
+import { forget, recall, remember } from "./notes";
 import { addReminder, cancelReminder, listReminders, updateReminder } from "./reminders";
 import type { Tool, ToolContext, ToolResult } from "./types";
 
@@ -13,6 +14,9 @@ export const TOOLS: Tool[] = [
   showList,
   addExpense,
   expenseSummary,
+  remember,
+  recall,
+  forget,
 ];
 
 const BY_NAME = new Map(TOOLS.map((t) => [t.name, t]));
