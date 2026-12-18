@@ -160,3 +160,63 @@ describe("worker fetch", () => {
     expect(res.status).toBe(404);
   });
 });
+
+describe("push routes and the minute job", () => {
+  const PUBLIC = "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8"; // RFC 8291's example key
+  const VAPID = JSON.stringify({ kty: "EC", crv: "P-256", x: "_jP0qw3qcZFNtVgj9ztUlI9BMG2SBzLbuaWaUyhkgiA", y: "Dll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8", d: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw" });
+  const good = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", keys: { p256dh: PUBLIC, auth: "BTBZMqHH6r4Tts7J_aSIgg" } };
+  const call = (env: Env, path: string, body?: unknown, token = VALID_TOKEN) =>
+    worker.fetch(
+      new Request(`https://worker.test${path}`, body === undefined ? {} : { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: typeof body === "string" ? body : JSON.stringify(body) }),
+      env,
+    );
+  const subs = async (env: Env) => (await env.DB.prepare("SELECT user_id, endpoint FROM push_subscriptions").all()).results;
+  const tick = (env: Env, at = Date.now()) => worker.scheduled({ scheduledTime: at, cron: "* * * * *", noRetry() {} } as unknown as ScheduledController, env);
+
+  it("gives out only the public key", async () => {
+    const env = { ...(await makeEnv()), VAPID_KEY: VAPID };
+    const text = await (await call(env, "/api/push/key")).text();
+    expect(text).toBe(JSON.stringify({ key: PUBLIC }));
+    expect(await (await call(await makeEnv(), "/api/push/key")).json()).toEqual({ key: null });
+  });
+
+  it("signs a device up and off again, only for a logged-in person and a real push service", async () => {
+    const env = await makeEnv();
+    expect((await call(env, "/api/push/subscribe", good, "x".repeat(32))).status).toBe(401);
+    for (const bad of ["not json", {}, { ...good, endpoint: "https://evil.test/x" }, { endpoint: good.endpoint }, null]) expect((await call(env, "/api/push/subscribe", bad)).status).toBe(400);
+    expect((await call(env, "/api/push/subscribe", "x".repeat(5000))).status).toBe(413);
+    expect(await subs(env)).toEqual([]);
+    expect((await call(env, "/api/push/subscribe", good)).status).toBe(200);
+    expect((await call(env, "/api/push/subscribe", good)).status).toBe(200);
+    expect(await subs(env)).toEqual([{ user_id: 1, endpoint: good.endpoint }]);
+    expect((await call(env, "/api/push/unsubscribe", {})).status).toBe(400);
+    expect((await call(env, "/api/push/unsubscribe", good)).status).toBe(200);
+    expect(await subs(env)).toEqual([]);
+  });
+
+  it("serves the test page only on the test app", async () => {
+    const live = await makeEnv();
+    const test = { ...live, PUSH_TEST_PAGE: "1" };
+    for (const path of ["/push-test", "/push-test.js", "/push-test-sw.js", "/push-test.webmanifest"]) {
+      expect((await call(live, path)).status).toBe(404);
+      expect((await call(test, path)).status).toBe(200);
+    }
+    expect((await call(test, "/constructor")).status).toBe(404);
+  });
+
+  it("sends a due reminder from the minute job, and waits when there is no key yet", async () => {
+    const env = await makeEnv();
+    const due = Math.floor(Date.now() / 1000) - 5;
+    await env.DB.prepare("INSERT INTO reminders (created_by, recipient_id, text, due_at, created_at) VALUES (1, 1, 'x', ?1, 0)").bind(due).run();
+    await call(env, "/api/push/subscribe", good);
+    const status = async () => (await env.DB.prepare("SELECT status FROM reminders").first<{ status: string }>())?.status;
+    const fetched = vi.fn(async () => new Response("", { status: 201 }));
+    vi.stubGlobal("fetch", fetched);
+    await tick(env);
+    expect(await status()).toBe("pending");
+    await tick({ ...env, VAPID_KEY: VAPID });
+    expect(await status()).toBe("sent");
+    await tick({ ...env, VAPID_KEY: VAPID });
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+});

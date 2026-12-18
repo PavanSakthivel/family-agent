@@ -20,7 +20,10 @@ describe("wrangler.jsonc", () => {
     expect(test.name).not.toBe(config.name);
     expect(test.d1_databases[0].database_id).not.toBe(config.d1_databases[0].database_id);
     expect(test.d1_databases[0].binding).toBe("DB");
-    expect(test.vars).toEqual(config.vars);
+    expect(test.vars).toEqual({ ...config.vars, PUSH_TEST_PAGE: "1" });
+    expect(config.vars.PUSH_TEST_PAGE).toBeUndefined();
+    expect(test.triggers).toEqual(config.triggers);
+    expect(config.triggers.crons).toEqual(["* * * * *"]);
     expect(test.ai).toEqual(config.ai);
   });
 

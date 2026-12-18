@@ -9,7 +9,8 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 | M0 Accounts and skeleton | Done and live on Cloudflare's free tier (Dec 17, 2026) |
 | M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
 | M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 229 unit tests pass. Tanglish, spoken-reply text and memory are merged and checked on the test app, not deployed live yet. |
-| M3 to M7 | Not started |
+| M3 Reminder delivery | Built, on the test app; waiting for a check on a real phone: 253 unit tests pass. |
+| M4 to M7 | Not started |
 
 The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
 
@@ -52,6 +53,16 @@ Each try gets 10 seconds, and any error moves to the next. The providers before 
 - A reminder for someone without a login is saved for the person writing, to pass it on ("Amma: lock the door").
 
 Tests run against a real in-memory SQLite with the real migrations (`test/helpers/d1.ts`), so they check the actual rows.
+
+### M3: how reminders reach a phone
+
+- A job runs every minute (`triggers.crons` in `wrangler.jsonc`, code in `src/cron/reminders.ts`). It claims each due reminder before sending, so overlapping runs or a crash can't send one twice, and creates the next repeat in the same transaction.
+- After an outage, an overdue reminder arrives once, marked late, and a repeat moves on to its next future time. A send stuck for 10 minutes is marked `failed`, never resent.
+- At 03:00 IST the same job deletes chat older than 30 days and usage counts older than 90 days. Saved facts, lists and expenses stay.
+- `src/push/webpush.ts` encrypts and signs notifications with WebCrypto, no library, and is tested against the example in RFC 8291. Google, Apple or Mozilla only relay encrypted text.
+- `GET /api/push/key`, `POST /api/push/subscribe` and `POST /api/push/unsubscribe` are for the app screen (M4). Each person can have up to 4 devices.
+- **One-time setup per app:** `npm run push:key -- --test` (or `--remote` for live) makes the signing key and stores it as the secret `VAPID_KEY`. Without it, reminders wait instead of failing.
+- **Trying it:** open `/push-test` on the test app, on the phone, and turn notifications on. An iPhone needs the page on its Home Screen first. The live app doesn't have this page.
 
 ### Watch-outs
 
@@ -116,7 +127,7 @@ cp .dev.vars.example .dev.vars   # add keys for local testing
 npm run db:migrate:local
 npm run user:add -- "Pavan" en   # local token
 npm run dev                      # http://localhost:8787
-npm test                         # 229 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
+npm test                         # 253 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent, push, reminders
 npm run typecheck
 ```
 

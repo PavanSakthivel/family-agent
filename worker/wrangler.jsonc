@@ -15,11 +15,13 @@
   ],
   // Workers AI: the last-resort LLM (free daily neurons), and bge-m3 embeddings in M6.
   "ai": { "binding": "AI" },
-  // M3 adds: "triggers": { "crons": ["* * * * *"] }
+  // Every minute: send due reminders. The free plan allows 5 of these per account; the test app uses a second one.
+  "triggers": { "crons": ["* * * * *"] },
   // M6 adds: "vectorize": [{ "binding": "VEC", "index_name": "family-docs" }]
   "vars": {
     "ALLOWED_ORIGIN": "https://family-agent.pages.dev",
     "DAILY_LIMIT": "50",
+    "VAPID_SUBJECT": "https://github.com/PavanSakthivel/family-agent",
     "GEMINI_MODEL": "gemini-3.5-flash-lite",
     "GROQ_MODEL": "openai/gpt-oss-120b",
     "OPENROUTER_MODEL": "google/gemma-4-31b-it:free",
@@ -39,9 +41,12 @@
         }
       ],
       "ai": { "binding": "AI" },
+      "triggers": { "crons": ["* * * * *"] },
       "vars": {
         "ALLOWED_ORIGIN": "https://family-agent.pages.dev",
         "DAILY_LIMIT": "50",
+        "VAPID_SUBJECT": "https://github.com/PavanSakthivel/family-agent",
+        "PUSH_TEST_PAGE": "1", // the test app only
         "GEMINI_MODEL": "gemini-3.5-flash-lite",
         "GROQ_MODEL": "openai/gpt-oss-120b",
         "OPENROUTER_MODEL": "google/gemma-4-31b-it:free",

@@ -1,0 +1,79 @@
+import { describe, expect, it, vi } from "vitest";
+import { encryptPayload, fromBase64Url, isPushEndpoint, isValidSubscription, parseVapidKey, sendPush, toBase64Url, vapidHeader, vapidPublicKey } from "../src/push/webpush";
+
+// The worked example in RFC 8291, section 5 and appendix A.
+const RFC = {
+  text: "When I grow up, I want to be a watermelon",
+  serverPrivate: "yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw",
+  serverPublic: "BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8",
+  p256dh: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4",
+  auth: "BTBZMqHH6r4Tts7J_aSIgg",
+  salt: "DGv6ra1nlYgDCS1FRnbzlw",
+  body: "DGv6ra1nlYgDCS1FRnbzlwAAEABBBP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A_yl95bQpu6cVPTpK4Mqgkf1CXztLVBSt2Ks3oZwbuwXPXLWyouBWLVWGNWQexSgSxsj_Qulcy4a-fN",
+};
+const pub = fromBase64Url(RFC.serverPublic);
+const key = { x: toBase64Url(pub.slice(1, 33)), y: toBase64Url(pub.slice(33)), d: RFC.serverPrivate };
+const sub = { endpoint: "https://fcm.googleapis.com/fcm/send/abc", p256dh: RFC.p256dh, auth: RFC.auth };
+const vapid = { key, subject: "https://example.com" };
+
+describe("web push", () => {
+  it("encrypts exactly like the example in the standard", async () => {
+    const ecdh = { name: "ECDH", namedCurve: "P-256" };
+    const jwk = { kty: "EC", crv: "P-256", x: key.x, y: key.y };
+    const keys = {
+      privateKey: await crypto.subtle.importKey("jwk", { ...jwk, d: key.d }, ecdh, true, ["deriveBits"]),
+      publicKey: await crypto.subtle.importKey("jwk", jwk, ecdh, true, []),
+    } as CryptoKeyPair;
+    expect(toBase64Url(await encryptPayload(RFC.text, sub, { salt: fromBase64Url(RFC.salt), keys }))).toBe(RFC.body);
+  });
+
+  it("never encrypts the same text the same way twice", async () => {
+    expect(await encryptPayload("x", sub)).not.toEqual(await encryptPayload("x", sub));
+  });
+
+  it("signs a token the push service can check with the public key", async () => {
+    const header = await vapidHeader(sub.endpoint, key, vapid.subject, 1000);
+    const [, t, k] = /^vapid t=([^,]+), k=(.+)$/.exec(header)!;
+    expect(k).toBe(RFC.serverPublic);
+    expect(vapidPublicKey(key)).toBe(k);
+    const [head, claims, sig] = t.split(".");
+    expect(JSON.parse(new TextDecoder().decode(fromBase64Url(claims)))).toEqual({ aud: "https://fcm.googleapis.com", exp: 1000 + 43200, sub: vapid.subject });
+    const verify = await crypto.subtle.importKey("raw", fromBase64Url(k), { name: "ECDSA", namedCurve: "P-256" }, false, ["verify"]);
+    expect(await crypto.subtle.verify({ name: "ECDSA", hash: "SHA-256" }, verify, fromBase64Url(sig), new TextEncoder().encode(`${head}.${claims}`))).toBe(true);
+  });
+
+  it("only accepts real push services", () => {
+    for (const ok of [sub.endpoint, "https://updates.push.services.mozilla.com/wpush/v2/x", "https://web.push.apple.com/x", "https://sg2p.notify.windows.com/w/?token=x"]) expect(isPushEndpoint(ok), ok).toBe(true);
+    for (const bad of ["http://fcm.googleapis.com/x", "https://evil.com/fcm.googleapis.com", "https://fcm.googleapis.com.evil.com/x", "https://evilpush.apple.com.co", "https://notpush.apple.com/x", "https://fcm.googleapis.com:8443/x", "https://a@fcm.googleapis.com/x", "https://localhost/x", "", null, 5]) {
+      expect(isPushEndpoint(bad), String(bad)).toBe(false);
+    }
+    expect(isValidSubscription(sub)).toBe(true);
+    for (const bad of [{ ...sub, auth: "abc" }, { ...sub, p256dh: RFC.auth }, { ...sub, auth: undefined as any }, { ...sub, p256dh: "!!" }]) expect(isValidSubscription(bad)).toBe(false);
+  });
+
+  it("reads the stored key, and refuses a broken one", () => {
+    expect(parseVapidKey(JSON.stringify({ kty: "EC", crv: "P-256", ...key }))).toEqual(key);
+    for (const bad of [undefined, "", "abc", "{}", "null", JSON.stringify({ ...key, d: "AA" })]) expect(parseVapidKey(bad)).toBeNull();
+  });
+
+  it("retries a hiccup once, reports an expired device, and doesn't retry a refusal", async () => {
+    const reply = (...statuses: number[]) => {
+      const f = vi.fn(async () => new Response("why", { status: statuses.shift() ?? 500 }));
+      return { f: f as unknown as typeof fetch, calls: f.mock.calls as unknown as [string, RequestInit][] };
+    };
+    const send = (f: typeof fetch) => sendPush(sub, "hi", vapid, 1000, f);
+    const fine = reply(201);
+    expect(await send(fine.f)).toEqual({ ok: true });
+    expect(fine.calls[0][0]).toBe(sub.endpoint);
+    expect(fine.calls[0][1].headers).toMatchObject({ "Content-Encoding": "aes128gcm", TTL: "86400", Urgency: "high" });
+    const hiccup = reply(503, 201);
+    expect(await send(hiccup.f)).toEqual({ ok: true });
+    for (const s of [404, 410]) expect(await send(reply(s).f)).toMatchObject({ ok: false, expired: true });
+    const refused = reply(403, 201);
+    expect(await send(refused.f)).toEqual({ ok: false, expired: false, error: "HTTP 403: why" });
+    expect(refused.calls).toHaveLength(1);
+    const down = vi.fn(async () => { throw new TypeError("network"); });
+    expect(await send(down as unknown as typeof fetch)).toEqual({ ok: false, expired: false, error: "network" });
+    expect(down).toHaveBeenCalledTimes(2);
+  });
+});

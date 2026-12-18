@@ -4,3 +4,5 @@
 GEMINI_API_KEY=
 GROQ_API_KEY=
 OPENROUTER_API_KEY=
+# Signs push notifications. Made and stored by: npm run push:key -- --test (or --remote)
+VAPID_KEY=

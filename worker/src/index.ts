@@ -1,9 +1,13 @@
 import { authenticate } from "./auth";
 import { replyLanguage, runAgent } from "./agent/agent";
 import { speechFor } from "./agent/speech";
+import { cleanUp, isCleanupTime, runReminders } from "./cron/reminders";
 import type { Env } from "./env";
 import { providersFromEnv } from "./llm/providers";
 import { AllProvidersFailed } from "./llm/router";
+import { removeSubscription, saveSubscription } from "./push/subscriptions";
+import { testPage } from "./push/test-page";
+import { isPushEndpoint, isValidSubscription, parseVapidKey, sendPush, vapidPublicKey } from "./push/webpush";
 import { nowSeconds } from "./util/time";
 
 const MAX_MESSAGE_CHARS = 2000;
@@ -42,6 +46,39 @@ export default {
 
     if (url.pathname === "/health" && request.method === "GET") {
       return new Response("ok", { headers: { "Content-Type": "text/plain", ...cors } });
+    }
+
+    if (env.PUSH_TEST_PAGE === "1" && request.method === "GET") {
+      const page = testPage(url.pathname);
+      if (page) return page;
+    }
+
+    // The public half of the push key, which a browser needs before it can sign up.
+    if (url.pathname === "/api/push/key" && request.method === "GET") {
+      const key = parseVapidKey(env.VAPID_KEY);
+      return json({ key: key && vapidPublicKey(key) }, 200, cors);
+    }
+
+    if ((url.pathname === "/api/push/subscribe" || url.pathname === "/api/push/unsubscribe") && request.method === "POST") {
+      const user = await authenticate(request, env);
+      if (!user) return json({ error: "unauthorized" }, 401, cors);
+      const raw = await request.text();
+      if (raw.length > 4096) return json({ error: "request body is too large" }, 413, cors);
+      let body: any;
+      try {
+        body = JSON.parse(raw);
+      } catch {
+        body = null;
+      }
+      if (url.pathname.endsWith("/unsubscribe")) {
+        if (!isPushEndpoint(body?.endpoint)) return json({ error: "endpoint is required" }, 400, cors);
+        await removeSubscription(env.DB, user.id, body.endpoint);
+        return json({ ok: true }, 200, cors);
+      }
+      const sub = { endpoint: body?.endpoint, p256dh: body?.keys?.p256dh, auth: body?.keys?.auth };
+      if (!isValidSubscription(sub)) return json({ error: "not a valid push subscription" }, 400, cors);
+      await saveSubscription(env.DB, user.id, sub, nowSeconds());
+      return json({ ok: true }, 200, cors);
     }
 
     if (url.pathname === "/api/chat" && request.method === "POST") {
@@ -125,5 +162,22 @@ export default {
     }
 
     return json({ error: "not found" }, 404, cors);
+  },
+
+  /** Every minute: send the reminders that are due. At 03:00 IST, also delete old chat. */
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    const scheduledFor = Math.floor(controller.scheduledTime / 1000);
+    if (isCleanupTime(scheduledFor)) await cleanUp(env.DB, scheduledFor).catch((err) => console.error("daily cleanup failed:", err));
+
+    const key = parseVapidKey(env.VAPID_KEY);
+    if (!key) {
+      // Without a key nothing can be sent. Leave reminders waiting instead of marking them all failed.
+      console.error("VAPID_KEY is missing or not valid: run npm run push:key");
+      return;
+    }
+    const now = nowSeconds();
+    const vapid = { key, subject: env.VAPID_SUBJECT ?? "https://github.com/PavanSakthivel/family-agent" };
+    const { sent, failed } = await runReminders(env.DB, now, (sub, payload) => sendPush(sub, payload, vapid, now));
+    if (sent || failed) console.log(`reminders: ${sent} sent, ${failed} failed`);
   },
 } satisfies ExportedHandler<Env>;
