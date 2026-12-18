@@ -147,6 +147,21 @@ describe("reminder delivery", () => {
     expect(pushed.length * 2).toBeLessThanOrEqual(50);
   });
 
+  it("tries again next minute when the list of devices can't be read, instead of losing the reminder", async () => {
+    await remind("tablet", "2026-12-17 20:02", { repeat: { unit: "day" } });
+    const broken = {
+      prepare: (sql: string) => {
+        if (/FROM push_subscriptions/.test(sql)) throw new Error("D1 is busy");
+        return t.db.prepare(sql);
+      },
+      batch: (s: D1PreparedStatement[]) => t.db.batch(s),
+    } as unknown as D1Database;
+    expect(await runReminders(broken, NOW + 120, send)).toEqual({ sent: 0, failed: 1 });
+    expect(rows()).toEqual(["1 pending 0 2026-12-17 20:02"]);
+    expect(await run(NOW + 180)).toEqual({ sent: 1, failed: 0 });
+    expect(rows()).toEqual(["1 sent 0 2026-12-17 20:02", "2 pending 1 2026-12-18 20:02"]);
+  });
+
   it("leaves the rest for the next minute when many are due", async () => {
     for (let i = 0; i < 12; i++) await remind(`r${i}`, "2026-12-17 20:02");
     expect((await run(NOW + 120)).sent).toBe(6);

@@ -76,6 +76,11 @@ export async function runReminders(db: D1Database, now: number, send: Send): Pro
 
 /** True when sent, false when it failed, null when another run had it. */
 async function deliver(db: D1Database, r: DueRow, now: number, send: Send): Promise<boolean | null> {
+  // Before claiming: if this read fails, the reminder is still pending and goes out a minute later.
+  const subs = await db
+    .prepare(`SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?1 ORDER BY created_at DESC LIMIT ${MAX_DEVICES}`)
+    .bind(r.recipient_id)
+    .all<Subscription & { id: number }>();
   const claim = [
     // due_at too: someone may have moved the reminder since it was read.
     db
@@ -99,10 +104,6 @@ async function deliver(db: D1Database, r: DueRow, now: number, send: Send): Prom
   const [claimed] = await db.batch<{ id: number; text: string }>(claim);
   if (claimed.results.length === 0) return null;
 
-  const subs = await db
-    .prepare(`SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE user_id = ?1 ORDER BY created_at DESC LIMIT ${MAX_DEVICES}`)
-    .bind(r.recipient_id)
-    .all<Subscription & { id: number }>();
   const payload = notification({ ...r, text: claimed.results[0].text }, now);
   const results = await Promise.all(subs.results.map(async (s) => ({ id: s.id, r: await send(s, payload) })));
 
