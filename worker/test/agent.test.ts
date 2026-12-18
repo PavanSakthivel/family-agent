@@ -136,14 +136,14 @@ describe("agent loop", () => {
     const llm = scripted([
       JSON.stringify({ calls: [{ name: "update_reminder", args: { id: 1, due_ist: "2026-12-18 07:00" } }], reply: "Moved to 7 am." }),
     ]);
-    await chat(pavan, "make it 7 instead", [llm]);
+    await chat(pavan, "make it 7 am instead", [llm]);
     const sent = llm.calls[0].slice(1).map((m) => [m.role, m.content]);
     const want = [
       ["user", "remind me to call the plumber tomorrow 10am"],
       ["assistant", '{"calls":[{"name":"add_reminder"'],
       ["user", 'TOOL_RESULTS [{"name":"add_reminder","result":{"ok":true'],
       ["assistant", '{"reply":"Saved"}'],
-      ["user", "make it 7 instead"],
+      ["user", "make it 7 am instead"],
     ];
     expect(sent).toHaveLength(want.length);
     want.forEach(([role, prefix], i) => {
@@ -253,5 +253,39 @@ describe("parseAgentOutput", () => {
     expect(parseAgentOutput('{"name":"show_list","args":{}}')).toEqual({ calls: [{ name: "show_list", args: {} }], reply: null });
     expect(parseAgentOutput("just text")).toBeNull();
     expect(parseAgentOutput("{}")).toBeNull();
+  });
+});
+
+describe("changing a reminder's hour", () => {
+  const update = (due_ist: string, reply: string) => JSON.stringify({ calls: [{ name: "update_reminder", args: { id: 1, due_ist } }], reply });
+  const due = () => t.rows<{ due_at: number }>("SELECT due_at FROM reminders")[0].due_at;
+
+  it("asks AM or PM even if the model guesses, then changes it on the answer", async () => {
+    await chat(pavan, "remind me to call the plumber tomorrow 10am", [scripted([plumberCall("call the plumber")])]);
+    const guess = scripted([update("2026-12-18 19:00", "Moved to 7 PM."), '{"reply":"7 AM or 7 PM?"}']);
+    expect((await chat(pavan, "make it 7 instead", [guess])).reply).toBe("7 AM or 7 PM?");
+    expect(due()).toBe(TOMORROW_10);
+
+    expect((await chat(pavan, "am", [scripted([update("2026-12-18 07:00", "Moved to 7 AM.")])])).reply).toBe("Moved to 7 AM.");
+    expect(due()).toBe(TOMORROW_10 - 3 * 3600);
+  });
+
+  it("does not ask when only the date changes", async () => {
+    await chat(pavan, "remind me to call the plumber tomorrow 10am", [scripted([plumberCall("call the plumber")])]);
+    const res = await chat(pavan, "make it 10 days later", [scripted([update("2026-12-28 10:00", "Moved.")])]);
+    expect(res.reply).toBe("Moved.");
+  });
+});
+
+describe("reply language", () => {
+  it("follows the latest message, not the earlier ones", async () => {
+    await chat(pavan, "பால் சேர்");
+    const en = scripted(['{"calls":[{"name":"show_list","args":{}}]}', '{"reply":"You need பால்."}']);
+    await chat(pavan, "what do we need", [en]);
+    expect(en.calls[0][0].content).toContain("never Tamil script, because the latest message is in English letters");
+    expect(en.calls[1][en.calls[1].length - 1].content).toContain("never Tamil script");
+    const ta = scripted(['{"reply":"வணக்கம்"}']);
+    await chat(pavan, "வணக்கம்", [ta]);
+    expect(ta.calls[0][0].content).toContain("Write the reply in Tamil script");
   });
 });

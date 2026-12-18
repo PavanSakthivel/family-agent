@@ -4,7 +4,7 @@ import type { ChatMessage, Provider } from "../llm/types";
 import { confirm, type Lang } from "./confirm";
 import { historyToMessages, loadHistory, saveMessage } from "./history";
 import { isTamil, prefilter } from "./prefilter";
-import { systemPrompt } from "./prompts";
+import { languageRule, systemPrompt } from "./prompts";
 import { getTool, runTool, type ToolResult } from "./tools";
 
 /** LLM calls per chat message: act, read results, reply. Keeps one message from burning the quota. */
@@ -87,7 +87,7 @@ export async function runAgent(opts: {
 }): Promise<AgentResult> {
   const { db, user, message, now } = opts;
   const source = opts.source ?? null;
-  const ctx = { db, user, now };
+  const ctx = { db, user, now, message };
   const lang = replyLanguage(message);
   const toolLogs: { actions: Action[]; provider: string | null }[] = [];
 
@@ -126,7 +126,7 @@ export async function runAgent(opts: {
   const history = await loadHistory(db, user.id);
   const family = (await db.prepare("SELECT name FROM users ORDER BY id").all<{ name: string }>()).results.map((r) => r.name);
   const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(user, now, family) },
+    { role: "system", content: systemPrompt(user, now, family, message) },
     ...historyToMessages(history),
     { role: "user", content: message },
   ];
@@ -185,7 +185,7 @@ export async function runAgent(opts: {
       { role: "assistant", content: JSON.stringify({ calls }) },
       {
         role: "user",
-        content: `TOOL_RESULTS ${JSON.stringify(roundActions.map((a) => ({ name: a.name, result: a.result })))}${skipped ? `\n${skipped} more calls were NOT run (limit ${MAX_CALLS_PER_ROUND} at a time).` : ""}\nDo not repeat calls that returned ok:true. Now answer the person with {"reply": "..."}.`,
+        content: `TOOL_RESULTS ${JSON.stringify(roundActions.map((a) => ({ name: a.name, result: a.result })))}${skipped ? `\n${skipped} more calls were NOT run (limit ${MAX_CALLS_PER_ROUND} at a time).` : ""}\nDo not repeat calls that returned ok:true. Now answer the person with {"reply": "..."}. ${languageRule(message)}`,
       },
     );
   }

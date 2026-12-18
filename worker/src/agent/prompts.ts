@@ -1,5 +1,6 @@
 import type { User } from "../auth";
 import { formatIst, istDay, IST_OFFSET_SECONDS } from "../util/time";
+import { isTamil } from "./prefilter";
 import { TOOLS } from "./tools";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -15,7 +16,14 @@ function nextDays(now: number): string {
   return out.join(", ");
 }
 
-export function systemPrompt(user: User, now: number, family: string[]): string {
+/** Set from the latest message alone, because models drift into the language of earlier turns. */
+export function languageRule(message: string): string {
+  return isTamil(message)
+    ? "Write the reply in Tamil script, because the latest message is in Tamil script, even if earlier messages were not."
+    : "Write the reply in English letters, never Tamil script, because the latest message is in English letters, even if earlier messages were in Tamil: English for English, Tanglish (Tamil in English letters) for Tanglish. Only names, list items and reminder texts may stay in Tamil script.";
+}
+
+export function systemPrompt(user: User, now: number, family: string[], message: string): string {
   const today = istDay(now);
   const todayName = WEEKDAYS[new Date((now + IST_OFFSET_SECONDS) * 1000).getUTCDay()];
   return [
@@ -24,7 +32,7 @@ export function systemPrompt(user: User, now: number, family: string[]): string 
     `Family members (exact names): ${family.join(", ")}.`,
     `The current time is ${formatIst(now)}. Today is ${todayName} ${today}. Next days: ${nextDays(now)}. All times are IST (India Standard Time).`,
     "",
-    "Reply in the language the person wrote in (Tamil, English, or Tanglish). Keep replies short and warm: one to three sentences.",
+    `${languageRule(message)} Keep replies short and warm: one to three sentences.`,
     "",
     "ALWAYS answer with exactly one JSON object and nothing else (no code fences):",
     '{"calls": [{"name": "<tool>", "args": {...}}], "reply": "<text for the person>"}',
@@ -45,6 +53,7 @@ export function systemPrompt(user: User, now: number, family: string[]): string 
     '- Lists: items as the person said them, one per entry ("milk and eggs" is ["milk", "eggs"]; "பால், முட்டை" is ["பால்", "முட்டை"]). Default list is groceries.',
     "- Expenses: amount_rupees is a number; category is one short lowercase English word (vegetables, groceries, milk, petrol, medicine, electricity, food, transport, rent, school, other).",
     '- To change or cancel an earlier reminder ("make it 7 instead", "cancel that"), use the id from the earlier TOOL_RESULTS; if you don\'t know it, call list_reminders first.',
+    '- When someone changes a reminder to a new hour without saying AM or PM ("make it 7 instead"), do not guess and do not call a tool: ask whether they mean AM or PM, then use update_reminder when they answer. Never work around this by cancelling and adding a new reminder.',
     "- If a tool returns ok:false, tell the person plainly and ask for what is missing. Never say something was saved unless a tool returned ok:true.",
   ].join("\n");
 }

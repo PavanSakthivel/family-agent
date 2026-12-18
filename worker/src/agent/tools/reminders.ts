@@ -1,3 +1,4 @@
+import { ampmUnclear } from "../../util/ampm";
 import { istToUnix, unixToIst } from "../../util/time";
 import { type Tool, type ToolContext, fail, int, str } from "./types";
 
@@ -223,6 +224,11 @@ export const updateReminder: Tool = {
       const parsed = istToUnix(String(args.due_ist));
       if (parsed === null) return fail('due_ist must be "YYYY-MM-DD HH:MM" in IST');
       if (parsed <= ctx.now) return fail(`that time (${unixToIst(parsed)} IST) has already passed`);
+      // "make it 7 instead": the model would have to guess AM or PM, so make it ask. Changing only the date is fine.
+      const clock = unixToIst(parsed).slice(11);
+      if (clock !== unixToIst(row.due_at).slice(11) && ctx.message && ampmUnclear(ctx.message, Number(clock.slice(0, 2)))) {
+        return fail("nothing was changed: the person did not say AM or PM. Ask them which one, then update when they answer.");
+      }
       dueAt = parsed;
     }
     const stmts: D1PreparedStatement[] = [];

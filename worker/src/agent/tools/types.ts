@@ -5,6 +5,8 @@ export interface ToolContext {
   user: User;
   /** unix seconds, UTC */
   now: number;
+  /** What the person just wrote, so a tool can refuse to act on a guess. */
+  message?: string;
 }
 
 /** needs_followup: it ran, but not everything asked for happened, so the model must read the result before replying. */
