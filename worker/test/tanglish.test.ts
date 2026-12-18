@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "../src/auth";
 import { languageSource, replyLanguage, runAgent } from "../src/agent/agent";
+import { loadFamily, namedInMessage } from "../src/agent/people";
+import { isOneToContact } from "../src/agent/tools/reminders";
 import { prefilter } from "../src/agent/prefilter";
 import type { Provider } from "../src/llm/types";
 import { makeDb, type TestDb } from "./helpers/d1";
@@ -165,6 +167,15 @@ describe("M2 done check: Tanglish", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("understands 'ammavuku' and 'hemavukku' as Amma and Hema", async () => {
+    t.rows("INSERT INTO users (name, token_hash, called, created_at) VALUES ('Hema', 'h-hema', 'Amma', 0), ('Dhruv', 'h-d', NULL, 0) RETURNING id");
+    const family = await loadFamily(t.db);
+    for (const [m, who] of [["ammavuku naalaiku marundhu", "amma"], ["hemavukku remind pannu", "hema"], ["hemaku remind pannu", "hema"], ["dhruvku remind pannu", "dhruv"], ["dhruvukku remind pannu", "dhruv"]]) {
+      expect(namedInMessage(m, family, pavan), m).toBe(who);
+    }
+    expect(isOneToContact("ammavuku naalaiku 4 pm ku call panna remind pannu", "Amma")).toBe(true);
   });
 
   it("never loses Amma from a reminder, whether or not they have a login", async () => {

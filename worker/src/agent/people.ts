@@ -66,8 +66,11 @@ export function namedInMessage(message: string | undefined, family: Person[], sp
   const words = (message ?? "").toLowerCase().match(/[a-z]+/g) ?? [];
   for (const [i, w] of words.entries()) {
     if (isPerson(w) && /^k?ku$/.test(words[i + 1] ?? "")) return w;
-    const joined = w.replace(/u?k?ku$/, "");
-    if (joined !== w && isPerson(joined)) return joined;
+    // "ammaku", "ammavuku", and "dhruvukku", whose v is part of the name.
+    for (const ending of [/u?k?ku$/, /vu?k?ku$/]) {
+      const joined = w.replace(ending, "");
+      if (joined !== w && isPerson(joined)) return joined;
+    }
   }
   return null;
 }

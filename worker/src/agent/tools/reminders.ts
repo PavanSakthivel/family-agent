@@ -42,7 +42,7 @@ const TIME_WORD =
  */
 export function isOneToContact(message: string | undefined, name: string): boolean {
   const n = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return !!n && new RegExp(`\\b${n}\\s*(?:u?k?ku)?\\s+(?:${TIME_WORD}\\s+)*(?:call|phone|message|msg)\\s+pann(?:a|anum)\\b`, "i").test(message ?? "");
+  return !!n && new RegExp(`\\b${n}\\s*(?:v?u?k?ku)?\\s+(?:${TIME_WORD}\\s+)*(?:call|phone|message|msg)\\s+pann(?:a|anum)\\b`, "i").test(message ?? "");
 }
 
 interface ReminderRow {
