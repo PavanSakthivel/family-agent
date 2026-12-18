@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { User } from "../src/auth";
 import { languageSource, replyLanguage, runAgent } from "../src/agent/agent";
 import { prefilter } from "../src/agent/prefilter";
@@ -150,6 +150,21 @@ describe("M2 done check: Tanglish", () => {
     }
     for (const m of ["milk um egg um", "paal um", "office la meeting", "my phone la charge", "milk um egg um to my list", "fridge la milk"]) expect(replyLanguage(m), m).toBe("tanglish");
     expect(prefilter("add milk um bread to my list")).toBeNull(); // not one item called "milk um bread"
+  });
+
+  it("doesn't keep a voice answer waiting for the spoken version", async () => {
+    vi.useFakeTimers();
+    try {
+      let asked = 0;
+      const slow: Provider = { name: "slow", complete: () => (asked++ === 0 ? Promise.resolve('{"reply":"Onnum illa, free ah iru."}') : new Promise<string>(() => {})) };
+      let done: Awaited<ReturnType<typeof runAgent>> | null = null;
+      void runAgent({ db: t.db, user: pavan, message: "naalaiku enna plan", providers: [slow, slow, slow], now: NOW, source: "voice" }).then((r) => (done = r));
+      await vi.advanceTimersByTimeAsync(9_500);
+      expect(asked).toBeGreaterThan(1);
+      expect(done).toMatchObject({ reply: "Onnum illa, free ah iru.", speech: { text: "Onnum illa, free ah iru." } });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("never loses Amma from a reminder, whether or not they have a login", async () => {

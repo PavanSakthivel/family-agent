@@ -118,6 +118,9 @@ export function replyLanguage(message: string): Lang {
   return isTamil(message) ? "ta" : isTanglish(message) ? "tanglish" : "en";
 }
 
+/** The spoken version is a nicety, and a phone Shortcut gives up after a while: 9 seconds at most. */
+const SPEECH_TIMEOUTS = { timeoutMs: 4_000, totalTimeoutMs: 5_000, lastTimeoutMs: 4_000 };
+
 const OWN_WORDING = new Set(["add_item", "tick_item", "add_expense"]);
 
 /** Answers like "pm", "7" or "ok" have no language of their own. */
@@ -164,7 +167,7 @@ export async function runAgent(opts: {
     if (isEnglish(message) && !isTanglish(reply)) spoken = null;
     if (voice && needsTamilScript(reply, spoken)) {
       try {
-        const { text } = await route(toTamilScript(reply), opts.providers, opts.routeOpts);
+        const { text } = await route(toTamilScript(reply), opts.providers, { ...opts.routeOpts, ...SPEECH_TIMEOUTS });
         if (isTamil(text) && !/[{}]/.test(text)) spoken = text.trim();
       } catch {
         // Everything is saved already: an imperfect voice is better than an error.
