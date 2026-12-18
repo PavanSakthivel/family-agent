@@ -121,6 +121,16 @@ describe("agent loop", () => {
     expect(second[second.length - 1].content).toContain('"items":["milk","eggs"]');
   });
 
+  it("runs the calls when the model sends calls and a guessed reply as two objects", async () => {
+    await chat(pavan, "add milk");
+    const llm = scripted(['{"calls":[{"name":"show_list","args":{}}]}{"reply":"You need rice."}', '{"reply":"You need milk."}']);
+    expect((await chat(pavan, "what do we need to buy?", [llm])).reply).toBe("You need milk.");
+  });
+
+  it("never shows broken JSON to the person", async () => {
+    expect((await chat(pavan, "hello", [scripted(['{"calls":[{"name"'])])).reply).toContain("Sorry");
+  });
+
   it("goes back to the model when a save fails, so it can ask", async () => {
     const llm = scripted([
       JSON.stringify({ calls: [{ name: "add_reminder", args: { text: "x", due_ist: "2026-12-18 10:00", for: "Paati" } }], reply: "Done!" }),
@@ -252,6 +262,11 @@ describe("parseAgentOutput", () => {
     });
     expect(parseAgentOutput('{"name":"show_list","args":{}}')).toEqual({ calls: [{ name: "show_list", args: {} }], reply: null });
     expect(parseAgentOutput("just text")).toBeNull();
+    expect(parseAgentOutput('{"calls":[{"name":"show_list","args":{}}]}{"reply":"a } b \\" {"}')).toEqual({
+      calls: [{ name: "show_list", args: {} }],
+      reply: 'a } b " {',
+    });
+    expect(parseAgentOutput('{"calls":[{"name"')).toBeNull();
     expect(parseAgentOutput("{}")).toBeNull();
   });
 });

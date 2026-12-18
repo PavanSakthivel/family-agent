@@ -28,27 +28,48 @@ export interface AgentResult {
   actions: Action[];
 }
 
-/**
- * Reads the model's JSON answer. Accepts code fences and text around the object.
- * Returns null when there is no JSON object, so the raw text can be used as the reply.
- */
-export function parseAgentOutput(text: string): { calls: ToolCall[]; reply: string | null } | null {
-  const t = text.trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
-  let obj: unknown;
-  try {
-    obj = JSON.parse(t);
-  } catch {
-    const start = t.indexOf("{");
-    const end = t.lastIndexOf("}");
-    if (start < 0 || end <= start) return null;
-    try {
-      obj = JSON.parse(t.slice(start, end + 1));
-    } catch {
-      return null;
+/** The top-level {...} pieces of a text, ignoring braces inside strings. */
+function jsonObjects(text: string): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  let depth = 0;
+  let start = 0;
+  let inString = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (c === "\\") i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"' && depth > 0) inString = true;
+    else if (c === "{") {
+      if (depth++ === 0) start = i;
+    } else if (c === "}" && depth > 0 && --depth === 0) {
+      try {
+        out.push(JSON.parse(text.slice(start, i + 1)));
+      } catch {
+        // not JSON: skip this piece
+      }
     }
   }
-  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
-  const o = obj as Record<string, unknown>;
+  return out;
+}
+
+/**
+ * Reads the model's JSON answer. Accepts code fences and text around the object, and several objects in a
+ * row: Groq sometimes sends {"calls"} and {"reply"} separately, which are joined here.
+ * Returns null when there is no usable JSON object, so plain text can be used as the reply.
+ */
+export function parseAgentOutput(text: string): { calls: ToolCall[]; reply: string | null } | null {
+  const calls: ToolCall[] = [];
+  let reply: string | null = null;
+  for (const o of jsonObjects(text)) {
+    const part = readObject(o);
+    calls.push(...part.calls);
+    reply = part.reply ?? reply;
+  }
+  return calls.length === 0 && reply === null ? null : { calls, reply };
+}
+
+function readObject(o: Record<string, unknown>): { calls: ToolCall[]; reply: string | null } {
   const rawCalls = Array.isArray(o.calls) ? o.calls : Array.isArray(o.tool_calls) ? o.tool_calls : typeof o.name === "string" ? [o] : [];
   const calls: ToolCall[] = [];
   for (const c of rawCalls) {
@@ -68,7 +89,6 @@ export function parseAgentOutput(text: string): { calls: ToolCall[]; reply: stri
     calls.push({ name, args: args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {} });
   }
   const reply = typeof o.reply === "string" && o.reply.trim() ? o.reply.trim() : null;
-  if (calls.length === 0 && reply === null) return null;
   return { calls, reply };
 }
 
@@ -152,7 +172,8 @@ export async function runAgent(opts: {
 
     const parsed = parseAgentOutput(text);
     if (!parsed) {
-      reply = text;
+      // Plain text is a fine reply; broken JSON is not something to show a person.
+      reply = /^\s*(?:```|[{[])/.test(text) ? null : text;
       break;
     }
     if (parsed.calls.length === 0) {
