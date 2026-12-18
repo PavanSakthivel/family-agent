@@ -3,8 +3,8 @@ import type { SendResult, Subscription } from "../push/webpush";
 import { nextOccurrence, type Series } from "../util/repeat";
 import { IST_OFFSET_SECONDS, istDay, unixToIst } from "../util/time";
 
-/** Per run. With MAX_DEVICES this stays inside the free plan's 50 outside requests; the rest go a minute later. */
-const MAX_PER_RUN = 10;
+/** Per run: 6 reminders x 4 devices x 2 tries is 48 of the free plan's 50 outside requests. The rest go a minute later. */
+const MAX_PER_RUN = 6;
 const STUCK_SECONDS = 600;
 const LATE_SECONDS = 300;
 

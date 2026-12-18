@@ -139,10 +139,18 @@ describe("reminder delivery", () => {
     expect(await run(NOW + 300)).toEqual({ sent: 1, failed: 1 });
   });
 
+  it("stays inside the free plan's 50 outside requests, even when every send is tried twice", async () => {
+    for (let i = 0; i < 4; i++) await device(pavan, `d${i}`, NOW + i);
+    for (let i = 0; i < 12; i++) await remind(`r${i}`, "2026-12-17 20:02");
+    answer = () => ({ ok: false, expired: false, error: "HTTP 503" });
+    await run(NOW + 120);
+    expect(pushed.length * 2).toBeLessThanOrEqual(50);
+  });
+
   it("leaves the rest for the next minute when many are due", async () => {
     for (let i = 0; i < 12; i++) await remind(`r${i}`, "2026-12-17 20:02");
-    expect((await run(NOW + 120)).sent).toBe(10);
-    expect((await run(NOW + 180)).sent).toBe(2);
+    expect((await run(NOW + 120)).sent).toBe(6);
+    expect((await run(NOW + 180)).sent).toBe(6);
     expect(new Set(pushed.map((p) => p.title)).size).toBe(12);
   });
 
