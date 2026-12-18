@@ -9,10 +9,21 @@ import { isKnownCategory } from "./tools/expenses";
 // Words that show up in Tanglish but hardly ever in English. One is enough to keep a message away from
 // the English patterns, which would read "add milk pannu" as an item called "milk pannu".
 const MARKER =
-  /\b(pann[uai]\w*|vaa?ng[aiu]\w*|kaa?tt?u\w*|soll[ua]\w*|enna|enakk?u|selav\w*|ser(?:u|unga|thu\w*|thidu\w*|kk?anum)|iruk\w*|ven[ua]m|vendaa?m|naa?lai\w*|naa?lann?ik\w*|inn?ai?k\w*|inniki\w*|manikk?u|k?ku|la|um|(?:ny|gn|niy)aa?bag\w*|kaa?lai\w*|saa?ya[n]?gaa?l\w*|raa?thiri\w*|ammakk?u|appakk?u|maathu\w*|eppo|evlo|evalavu|illa|mudinj\w*|aachu|aa?gidu\w*|ippo|dhaan|enga|engae|yaaru?|eppadi|epp?di|edhu|edhukk?u|sonn\w*|theriy\w*|engal\w*|sol(?:l?i)?tt?aa?nga|van(?:th|dh)\w*|varum|e(?:l|zh)un(?:th|dh)\w*)\b/i;
+  /\b(pann[uai]\w*|vaa?ng[aiu]\w*|kaa?tt?u\w*|soll[ua]\w*|enna|enakk?u|selav\w*|ser(?:u|unga|thu\w*|thidu\w*|kk?anum)|iruk\w*|ven[ua]m|vendaa?m|naa?lai\w*|naa?lann?ik\w*|inn?ai?k\w*|inniki\w*|manikk?u|k?ku|(?:ny|gn|niy)aa?bag\w*|kaa?lai\w*|saa?ya[n]?gaa?l\w*|raa?thiri\w*|ammakk?u|appakk?u|maathu\w*|eppo|evlo|evalavu|illa|mudinj\w*|aachu|aa?gidu\w*|ippo|dhaan|enga|engae|yaaru?|eppadi|epp?di|edhu|edhukk?u|sonn\w*|theriy\w*|engal\w*|sol(?:l?i)?tt?aa?nga|van(?:th|dh)\w*|varum|e(?:l|zh)un(?:th|dh)\w*)\b/i;
+
+/** "milk um", "office la". In English, "um" is also a hesitation and LA a city, so look at the word before. */
+export const PARTICLE = /\b(?:um|la)\b/i;
+const NOT_BEFORE_PARTICLE = /^(?:buy|get|add|call|make|set|tell|show|remind|like|so|then|maybe|also|just|about|near|around|visit|la|um)$/i;
+
+function hasParticle(text: string): boolean {
+  const after = (re: RegExp) => [...text.matchAll(re)].filter(([, w]) => !NOT_BEFORE_PARTICLE.test(w) && !new RegExp(`^${ENGLISH.source}$`, "i").test(w)).length;
+  if (after(/([a-z0-9]+)\s+la\b/g) + after(/([A-Z][a-z0-9]*)\s+la\b/g) > 0) return true;
+  const ums = after(/([a-z0-9]+)\s+um\b(?!\s*,)/gi);
+  return ums > 1 || (ums === 1 && !ENGLISH.test(text));
+}
 
 export function isTanglish(text: string): boolean {
-  return !/[\u0B80-\u0BFF]/.test(text) && (MARKER.test(text) || /^(?:thanks?|thank you|ok(?:ay)?|seri|super|good (?:morning|night)|bye|hi|hello)\s+(?:da|di|pa|ma|nga)[.!?\s]*$/i.test(text));
+  return !/[\u0B80-\u0BFF]/.test(text) && (MARKER.test(text) || hasParticle(text) || /^(?:thanks?|thank you|ok(?:ay)?|seri|super|good (?:morning|night)|bye|hi|hello)\s+(?:da|di|pa|ma|nga)[.!?\s]*$/i.test(text));
 }
 
 // Small English words that Tanglish leaves out or replaces with endings (-ku, -la, -um).
@@ -60,7 +71,7 @@ function items(text: string): string[] | null {
   if (parts.length === 0 || parts.length > 10) return null;
   for (const p of parts) {
     if (p.length > 40 || p.split(/\s+/).length > 3 || !/[a-z]/i.test(p)) return null;
-    if (MARKER.test(p) || NOT_IN_ITEM.test(p)) return null;
+    if (MARKER.test(p) || PARTICLE.test(p) || NOT_IN_ITEM.test(p)) return null;
     if (/um$/i.test(p)) return null; // "paalum" may be paal + um: let the LLM decide
   }
   return parts;

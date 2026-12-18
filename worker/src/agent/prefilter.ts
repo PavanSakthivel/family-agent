@@ -1,4 +1,4 @@
-import { isTanglish, tanglishPrefilter } from "./tanglish";
+import { isTanglish, PARTICLE, tanglishPrefilter } from "./tanglish";
 import { isKnownCategory } from "./tools/expenses";
 
 /**
@@ -105,6 +105,7 @@ export function prefilter(message: string): PrefilterHit | null {
   const m = message.trim().replace(/\s+/g, " ");
   if (m.length > 200) return null;
   if (isTanglish(m)) return tanglishPrefilter(m);
+  if (PARTICLE.test(m)) return null; // "add milk um bread to my list": let the LLM decide
   let r: RegExpExecArray | null;
 
   // ---- expenses: "spent 450 on vegetables", "காய்கறிக்கு 450 ரூபாய் செலவு"

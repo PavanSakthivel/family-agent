@@ -144,6 +144,14 @@ describe("M2 done check: Tanglish", () => {
     ]);
   });
 
+  it("doesn't take a spoken 'um' or the city LA for Tanglish", () => {
+    for (const m of ["um remind me to buy milk", "Um, what is on my list?", "remind me to, um, call the plumber", "remind me to call the plumber um tomorrow", "call the LA office", "I will be in la on Friday"]) {
+      expect(replyLanguage(m), m).toBe("en");
+    }
+    for (const m of ["milk um egg um", "paal um", "office la meeting", "my phone la charge", "milk um egg um to my list", "fridge la milk"]) expect(replyLanguage(m), m).toBe("tanglish");
+    expect(prefilter("add milk um bread to my list")).toBeNull(); // not one item called "milk um bread"
+  });
+
   it("never loses Amma from a reminder, whether or not they have a login", async () => {
     const call = (text: string, who = "me") => `{"calls":[{"name":"add_reminder","args":{"text":"${text}","due_ist":"2026-12-18 21:00","for":"${who}"}}],"reply":"Seri."}`;
     const told = '{"reply":"Seri, Amma ku solla ungaluku nyabagam paduthuren."}';
