@@ -2,7 +2,9 @@
 // Served only when PUSH_TEST_PAGE is "1", which the live app never sets.
 
 const SW = `self.addEventListener("push", (e) => {
-  const n = e.data ? e.data.json() : { title: "Reminder", body: "" };
+  let n = null;
+  try { n = e.data && e.data.json(); } catch {} // a test push from DevTools is plain text
+  if (!n || !n.title) n = { title: (e.data && e.data.text()) || "Reminder", body: "" };
   e.waitUntil(self.registration.showNotification(n.title, { body: n.body, tag: n.tag, requireInteraction: true }));
 });
 self.addEventListener("notificationclick", (e) => {
@@ -27,7 +29,7 @@ const api = async (path, body) => {
   localStorage.setItem("token", token);
   const res = await fetch(path, { method: "POST", headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (res.status === 401) throw new Error("That token is not known here. Use your test app token.");
-  const data = await res.json();
+  const data = await res.json().catch(() => ({}));
   if (!res.ok && !data.reply) throw new Error(data.error || "HTTP " + res.status);
   return data;
 };

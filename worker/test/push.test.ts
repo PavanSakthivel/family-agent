@@ -110,6 +110,24 @@ describe("web push", () => {
 });
 
 describe("notification test page", () => {
+  it("shows a plain-text push as it is, and a clear error when the answer isn't JSON", async () => {
+    const on: Record<string, (e: any) => void> = {};
+    const shown: unknown[] = [];
+    const self = { addEventListener: (n: string, f: (e: any) => void) => (on[n] = f), registration: { showNotification: (...a: unknown[]) => shown.push(a[0]) } };
+    new Function("self", await testPage("/push-test-sw.js")!.text())(self);
+    const push = (data: string | null) => on.push({ data: data === null ? null : { json: () => JSON.parse(data), text: () => data }, waitUntil() {} });
+    for (const d of ["hello from DevTools", '{"title":"drink water","body":"8:00 PM"}', null, "5"]) push(d);
+    expect(shown).toEqual(["hello from DevTools", "drink water", "Reminder", "5"]);
+
+    const els: Record<string, any> = {};
+    const doc = { getElementById: (id: string) => (els[id] ??= { value: "x", disabled: false }) };
+    const broken = async () => ({ status: 502, ok: false, json: async () => JSON.parse("<html>") });
+    new Function("document", "localStorage", "fetch", await testPage("/push-test.js")!.text())(doc, { getItem: () => "t", setItem() {} }, broken);
+    doc.getElementById("msg");
+    await els.chat.onsubmit({ preventDefault() {} });
+    expect(els.reply.textContent).toBe("HTTP 502");
+  });
+
   it("sends a message once, however often Send is tapped while it waits", async () => {
     const els: Record<string, any> = {};
     const doc = { getElementById: (id: string) => (els[id] ??= { value: "", disabled: false }) };
