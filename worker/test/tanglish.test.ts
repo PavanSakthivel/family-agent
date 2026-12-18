@@ -57,6 +57,8 @@ describe("prefilter: Tanglish", () => {
       expect(replyLanguage(m)).toBe("en");
     }
     expect(replyLanguage("milk add pannu")).toBe("tanglish");
+    for (const m of ["thanks da", "ok pa", "good night ma!"]) expect(replyLanguage(m)).toBe("tanglish");
+    for (const m of ["good morning", "thanks", "I miss my ma", "add milk for pa"]) expect(replyLanguage(m)).toBe("en");
     expect(replyLanguage("பால் சேர்")).toBe("ta");
   });
 });
@@ -72,8 +74,8 @@ describe("M2 done check: Tanglish", () => {
     runAgent({ db: t.db, user: pavan, message, providers, now: NOW, routeOpts: { timeoutMs: 1000 } });
 
   it("saves list items and expenses without the LLM, and replies in Tanglish", async () => {
-    expect((await chat("milk um egg um add pannu")).reply).toBe("Groceries list la add panniten: milk, egg.");
-    expect((await chat("kaikari ku 450 selavu")).reply).toBe("₹450 selavu note panniten (vegetables).");
+    expect((await chat("milk um egg um add pannu")).reply).toBe("Seri, milk, egg list la potuten.");
+    expect((await chat("kaikari ku 450 selavu")).reply).toBe("Seri, vegetables ku ₹450 note panniten.");
     expect(t.rows("SELECT text FROM list_items ORDER BY id")).toEqual([{ text: "milk" }, { text: "egg" }]);
     expect(t.rows("SELECT amount_paise, category FROM expenses")).toEqual([{ amount_paise: 45000, category: "vegetables" }]);
   });
@@ -124,8 +126,8 @@ describe("M2 done check: Tanglish", () => {
 
   it("never says something was bought when it was only added to the list", async () => {
     const wrong = '{"calls":[{"name":"add_item","args":{"list":"groceries","items":["paal 2 packet"]}}],"reply":"Paal 2 packet vaangiten."}';
-    expect((await chat("paal 2 packet vanganum", [scripted([wrong])])).reply).toBe("Groceries list la add panniten: paal 2 packet.");
-    expect((await runAgent({ db: t.db, user: pavan, message: "thayir 1 kilo vanganum", providers: [scripted([wrong.replaceAll("paal 2 packet", "thayir 1 kilo")])], now: NOW, source: "voice" })).speech?.text).toBe("மளிகை லிஸ்ட்-ல் சேர்த்தேன்: தயிர் 1 கிலோ.");
+    expect((await chat("paal 2 packet vanganum", [scripted([wrong])])).reply).toBe("Seri, paal 2 packet list la potuten.");
+    expect((await runAgent({ db: t.db, user: pavan, message: "thayir 1 kilo vanganum", providers: [scripted([wrong.replaceAll("paal 2 packet", "thayir 1 kilo")])], now: NOW, source: "voice" })).speech?.text).toBe("சரி, தயிர் 1 கிலோ லிஸ்ட்ல போட்டுட்டேன்.");
   });
 
   it("never loses Amma from a reminder, whether or not they have a login", async () => {
@@ -216,16 +218,16 @@ describe("voice replies", () => {
   });
 
   it("speaks quick commands and failed-LLM confirmations in Tamil script too", async () => {
-    expect((await say("milk add pannu").res).speech).toEqual({ text: "மளிகை லிஸ்ட்-ல் சேர்த்தேன்: மில்க்.", lang: "ta-IN" });
+    expect((await say("milk add pannu").res).speech).toEqual({ text: "சரி, மில்க் லிஸ்ட்ல போட்டுட்டேன்.", lang: "ta-IN" });
     const { res } = say("enna vaanganum", ['{"calls":[{"name":"show_list","args":{}}]}', new Error("429")]);
-    expect((await res).speech?.text).toContain("மளிகை லிஸ்ட்");
+    expect((await res).speech?.text).toBe("இன்னும் வாங்க வேண்டியது:\n• மில்க்");
   });
 
   it("says known items and categories in Tamil script, and shows them as typed", async () => {
     expect(await say("paal um vengayam um add pannu").res).toMatchObject({
       provider: "prefilter",
-      reply: "Groceries list la add panniten: paal, vengayam.",
-      speech: { text: "மளிகை லிஸ்ட்-ல் சேர்த்தேன்: பால், வெங்காயம்." },
+      reply: "Seri, paal, vengayam list la potuten.",
+      speech: { text: "சரி, பால், வெங்காயம் லிஸ்ட்ல போட்டுட்டேன்." },
     });
     expect((await say("kaikari ku 450 selavu").res).speech?.text).toContain("(காய்கறி)");
     expect(t.rows("SELECT text FROM list_items ORDER BY id")).toEqual([{ text: "paal" }, { text: "vengayam" }]);
@@ -241,7 +243,7 @@ describe("voice replies", () => {
   });
 
   it("uses an English voice for English, and a Tamil voice if the model forgets speech", async () => {
-    expect((await say("add eggs").res).speech).toEqual({ text: "Added to groceries: eggs.", lang: "en-IN" });
+    expect((await say("add eggs").res).speech).toEqual({ text: "Okay, eggs added to the groceries list.", lang: "en-IN" });
     expect((await say("hello", ['{"reply":"Hi Pavan!"}']).res).speech).toEqual({ text: "Hi Pavan!", lang: "en-IN" });
     // Tanglish we don't recognise still gets the Tamil voice, because the model wrote a spoken version.
     expect((await say("nalla iruken", ['{"reply":"Super da!","speech":"சூப்பர் டா!"}']).res).speech).toEqual({ text: "சூப்பர் டா!", lang: "ta-IN" });

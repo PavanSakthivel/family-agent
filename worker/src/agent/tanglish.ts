@@ -12,16 +12,19 @@ const MARKER =
   /\b(pann[uai]\w*|vaa?ng[aiu]\w*|kaa?tt?u\w*|soll[ua]\w*|enna|enakk?u|selav\w*|ser(?:u|unga|thu\w*|thidu\w*|kk?anum)|iruk\w*|ven[ua]m|vendaa?m|naa?lai\w*|naa?lann?ik\w*|inn?ai?k\w*|inniki\w*|manikk?u|k?ku|la|um|(?:ny|gn|niy)aa?bag\w*|kaa?lai\w*|saa?ya[n]?gaa?l\w*|raa?thiri\w*|ammakk?u|appakk?u|maathu\w*|eppo|evlo|evalavu|illa|mudinj\w*|aachu|aa?gidu\w*|ippo|dhaan|engal\w*|sol(?:l?i)?tt?aa?nga|van(?:th|dh)\w*|varum|e(?:l|zh)un(?:th|dh)\w*)\b/i;
 
 export function isTanglish(text: string): boolean {
-  return !/[\u0B80-\u0BFF]/.test(text) && MARKER.test(text);
+  return !/[\u0B80-\u0BFF]/.test(text) && (MARKER.test(text) || /^(?:thanks?|thank you|ok(?:ay)?|seri|super|good (?:morning|night)|bye|hi|hello)\s+(?:da|di|pa|ma|nga)[.!?\s]*$/i.test(text));
 }
 
 // Small English words that Tanglish leaves out or replaces with endings (-ku, -la, -um).
 const ENGLISH =
-  /\b(the|my|me|i|i'm|you|your|it|its|is|are|was|were|am i|do|does|did|have|has|what|what's|when|where|who|how|why|which|to|of|for|from|with|and|on|in|at|an?|this|that|these|those|please|thanks?|hello|instead|every|should|can|could|will|need|want)\b/i;
+  /\b(the|my|me|i|i'm|you|your|it|its|is|are|was|were|am i|do|does|did|have|has|what|what's|when|where|who|how|why|which|to|of|for|from|with|and|on|in|at|an?|this|that|these|those|please|thanks?|hello|hi|hey|good|instead|every|should|can|could|will|need|want)\b/i;
+
+const FRIENDLY_END = /\s(?:da|daa|di|pa|paa|ma|maa|nga)[.!?\s]*$/i;
 
 /** Clearly English. False for Tanglish, and for messages too short to tell, like "pm" or "milk". */
 export function isEnglish(text: string): boolean {
-  return !/[\u0B80-\u0BFF]/.test(text) && !isTanglish(text) && ENGLISH.test(text);
+  // "thanks da", "good night pa": the friendly ending makes it Tanglish.
+  return !/[\u0B80-\u0BFF]/.test(text) && !isTanglish(text) && !FRIENDLY_END.test(text) && ENGLISH.test(text);
 }
 
 const LIST = "(grocery|groceries|maligai|shopping|chores?|vee?ttu\\s*velai|vee?tu\\s*velai|list)(?:\\s*list)?";

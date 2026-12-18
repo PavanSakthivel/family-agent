@@ -1,3 +1,4 @@
+import { sayWhen } from "../src/agent/mind";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { User } from "../src/auth";
 import { parseAgentOutput, runAgent } from "../src/agent/agent";
@@ -49,7 +50,7 @@ describe("M2 done check: English", () => {
   it("add milk and eggs -> two grocery rows, no LLM call", async () => {
     const llm = scripted([]);
     const res = await chat(pavan, "add milk and eggs", [llm]);
-    expect(res).toMatchObject({ provider: "prefilter", reply: "Added to groceries: milk, eggs." });
+    expect(res).toMatchObject({ provider: "prefilter", reply: "Okay, milk and eggs added to the groceries list." });
     expect(llm.calls).toHaveLength(0);
     expect(t.rows("SELECT list, text FROM list_items ORDER BY id")).toEqual([
       { list: "groceries", text: "milk" },
@@ -59,7 +60,7 @@ describe("M2 done check: English", () => {
 
   it("spent 450 on vegetables -> one expense row in paise", async () => {
     const res = await chat(pavan, "spent 450 on vegetables");
-    expect(res).toMatchObject({ provider: "prefilter", reply: "Logged ₹450 for vegetables." });
+    expect(res).toMatchObject({ provider: "prefilter", reply: "Noted, ₹450 for vegetables." });
     expect(t.rows("SELECT user_id, amount_paise, category FROM expenses")).toEqual([
       { user_id: pavan.id, amount_paise: 45000, category: "vegetables" },
     ]);
@@ -77,7 +78,7 @@ describe("M2 done check: Tamil", () => {
 
   it("பால் மற்றும் முட்டை சேர் -> two grocery rows, Tamil reply", async () => {
     const res = await chat(amma, "பால் மற்றும் முட்டை சேர்");
-    expect(res.reply).toBe("மளிகை லிஸ்ட்-ல் சேர்த்தேன்: பால், முட்டை.");
+    expect(res.reply).toBe("சரி, பால், முட்டை லிஸ்ட்ல போட்டுட்டேன்.");
     expect(t.rows("SELECT list, text FROM list_items ORDER BY id")).toEqual([
       { list: "groceries", text: "பால்" },
       { list: "groceries", text: "முட்டை" },
@@ -86,7 +87,7 @@ describe("M2 done check: Tamil", () => {
 
   it("காய்கறிக்கு 450 ரூபாய் செலவு -> one vegetables expense", async () => {
     const res = await chat(amma, "காய்கறிக்கு 450 ரூபாய் செலவு");
-    expect(res.reply).toBe("₹450 செலவு பதிவு செய்தேன் (vegetables).");
+    expect(res.reply).toBe("சரி, ₹450 செலவு குறிச்சுக்கிட்டேன் (vegetables).");
     expect(t.rows("SELECT amount_paise, category FROM expenses")).toEqual([{ amount_paise: 45000, category: "vegetables" }]);
   });
 
@@ -195,12 +196,39 @@ describe("agent loop", () => {
 
   it("keeps history private and to the last 10 user/assistant rows", async () => {
     for (let i = 0; i < 8; i++) await chat(pavan, `add item${i}`);
-    await chat(amma, "add secret");
+    const secret = '{"calls":[{"name":"add_reminder","args":{"text":"secret gift","due_ist":"2026-12-20 10:00","for":"me"}}],"reply":"Okay."}';
+    await chat(amma, "remind me about the secret gift", [scripted([secret])]);
+    expect(t.rows("SELECT text FROM reminders")).toEqual([{ text: "secret gift" }]);
     const llm = scripted(['{"reply":"hi"}']);
     await chat(pavan, "hello", [llm]);
     const history = llm.calls[0].slice(1, -1).filter((m) => !m.content.startsWith("TOOL_RESULTS") && !m.content.startsWith('{"calls"'));
     expect(history).toHaveLength(10);
     expect(JSON.stringify(llm.calls[0])).not.toContain("secret");
+  });
+
+  it("keeps this person's next reminders and the open lists in mind", async () => {
+    await chat(pavan, "add milk and eggs");
+    await chat(pavan, "bought milk");
+    for (let i = 1; i <= 8; i++) {
+      await chat(pavan, "remind me", [scripted([`{"calls":[{"name":"add_reminder","args":{"text":"task ${i}","due_ist":"2026-12-2${i} 10:00","for":"${i === 2 ? "Amma" : "me"}"}}],"reply":"Okay."}`])]);
+    }
+    const llm = scripted(['{"reply":"hi"}']);
+    await chat(pavan, "hello", [llm]);
+    const prompt = llm.calls[0][0].content;
+    expect(prompt).toContain("Upcoming reminders (and 2 more): [id 1] task 1, Monday 21 Dec 10:00 AM; ");
+    expect(prompt).toMatch(/\[id 2\] task 2, [^;]*\(for Amma\)/);
+    expect(prompt).not.toContain("task 7");
+    expect(prompt).toContain("- Open groceries: eggs\n- Open chores: none");
+  });
+
+  it("works out today and tomorrow for the model, in IST", () => {
+    const at = (h: number, m = 0, d = 17) => Date.UTC(2026, 11, d, h, m) / 1000;
+    const now = at(14, 30); // Thu 17 Dec, 20:00 IST
+    expect(sayWhen(at(16, 30), now)).toBe("today 10:00 PM");
+    expect(sayWhen(at(18, 30), now)).toBe("tomorrow 12:00 AM");
+    expect(sayWhen(at(6, 35, 18), now)).toBe("tomorrow 12:05 PM");
+    expect(sayWhen(at(3, 30, 21), now)).toBe("Monday 21 Dec 9:00 AM");
+    expect(sayWhen(at(13, 0), now)).toBe("today 6:30 PM (already past)");
   });
 
   it("does not trust a reply written before an ambiguous or missed tick", async () => {
@@ -248,7 +276,7 @@ describe("agent loop", () => {
   it("still replies when saving the chat history fails after a tool ran", async () => {
     const db = { prepare: (q: string) => t.db.prepare(q), batch: async () => Promise.reject(new Error("D1 down")) } as unknown as D1Database;
     const res = await runAgent({ db, user: pavan, message: "spent 450 on vegetables", providers: [], now: NOW });
-    expect(res.reply).toBe("Logged ₹450 for vegetables.");
+    expect(res.reply).toBe("Noted, ₹450 for vegetables.");
   });
 
   it("shows who each reminder is for in Tamil", () => {
@@ -272,7 +300,7 @@ describe("agent loop", () => {
     await chat(pavan, "add milk");
     const res = await chat(pavan, "what's left to buy", [llm]);
     expect(res.provider).toBeNull();
-    expect(res.reply).toBe("Groceries:\n• milk");
+    expect(res.reply).toBe("Still to buy:\n• milk");
   });
 
   it("throws AllProvidersFailed when nothing ran, and uses plain text replies as-is", async () => {

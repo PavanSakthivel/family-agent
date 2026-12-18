@@ -12,6 +12,8 @@ function when(dueIst: unknown): string {
 
 const title = (s: string) => s[0].toUpperCase() + s.slice(1);
 const join = (xs: unknown[]) => xs.map(String).join(", ");
+/** "milk, eggs and bread" */
+const and = (xs: unknown[]) => join(xs).replace(/, ([^,]*)$/, " and $1");
 
 /**
  * A plain confirmation of one tool result, with no LLM. Used by the prefilter, and
@@ -26,51 +28,52 @@ export function confirm(tool: string, r: ToolResult, lang: Lang): string {
       const me = say("you", "உங்களுக்கு", "ungaluku");
       const who = join((x.saved as { for: string }[]).map((s) => (s.for === "me" ? me : s.for)));
       const what = `${x.text}, ${when(x.due_ist)}.`;
-      return say(`Reminder set for ${who}: ${what}`, `நினைவூட்டல் வைத்தேன் (${who}): ${what}`, `Reminder vechiten (${who}): ${what}`);
+      return say(`Okay, I'll remind ${who}: ${what}`, `சரி, ${who} ஞாபகப்படுத்துறேன்: ${what}`, `Seri, ${who} nyabagam paduthuren: ${what}`);
     }
     case "update_reminder": {
       const what = `${x.text}, ${when(x.due_ist)}.`;
-      return say(`Updated: ${what}`, `மாற்றினேன்: ${what}`, `Maathiten: ${what}`);
+      return say(`Okay, changed it: ${what}`, `சரி, மாத்திட்டேன்: ${what}`, `Seri, maathiten: ${what}`);
     }
     case "cancel_reminder":
-      return say(`Cancelled: ${x.text}.`, `ரத்து செய்தேன்: ${x.text}.`, `Cancel panniten: ${x.text}.`);
+      return say(`Okay, cancelled: ${x.text}.`, `சரி, கேன்சல் பண்ணிட்டேன்: ${x.text}.`, `Seri, cancel panniten: ${x.text}.`);
     case "list_reminders": {
       const rs = x.reminders as { text: string; due_ist: string; for: string }[];
-      if (rs.length === 0) return say("No reminders coming up.", "நினைவூட்டல்கள் எதுவும் இல்லை.", "Ungaluku ippo reminder edhuvum illa.");
+      if (rs.length === 0) return say("You have nothing coming up.", "இப்போ ரிமைண்டர் எதுவும் இல்ல.", "Ungaluku ippo reminder edhuvum illa.");
       return rs.map((m) => `• ${m.text}, ${when(m.due_ist)} ${say(`(for ${m.for})`, `(${m.for})`, `(${m.for})`)}`).join("\n");
     }
     case "add_item": {
       const parts: string[] = [];
       const added = join(x.added);
       const already = join(x.already_on_list);
-      if (added) parts.push(say(`Added to ${x.list}: ${added}.`, `${LIST_TA[x.list]}-ல் சேர்த்தேன்: ${added}.`, `${title(x.list)} list la add panniten: ${added}.`));
-      if (already) parts.push(say(`Already on the list: ${already}.`, `ஏற்கனவே இருக்கிறது: ${already}.`, `Already list la iruku: ${already}.`));
+      const chores = x.list === "chores";
+      if (added) parts.push(say(`Okay, ${and(x.added)} added to the ${x.list} list.`, `சரி, ${added} ${chores ? "வீட்டு வேலை " : ""}லிஸ்ட்ல போட்டுட்டேன்.`, `Seri, ${added} ${chores ? "chores " : ""}list la potuten.`));
+      if (already) parts.push(say(`You already have ${and(x.already_on_list)} on the list.`, `${already} ஏற்கனவே லிஸ்ட்ல இருக்கு.`, `${title(already)} already list la iruku.`));
       return parts.join(" ");
     }
     case "tick_item": {
       const parts: string[] = [];
       const ticked = join(x.ticked);
       const missing = join(x.not_found);
-      if (ticked) parts.push(say(`Ticked off: ${ticked}.`, `முடிந்தது: ${ticked}.`, `Tick panniten: ${ticked}.`));
-      if (missing) parts.push(say(`Not on the ${x.list} list: ${missing}.`, `லிஸ்ட்டில் இல்லை: ${missing}.`, `${title(x.list)} list la illa: ${missing}.`));
+      if (ticked) parts.push(say(`Nice, ${and(x.ticked)} off the list.`, `சூப்பர், ${ticked} லிஸ்ட்ல இருந்து எடுத்துட்டேன்.`, `Super, ${ticked} list la irundhu eduthuten.`));
+      if (missing) parts.push(say(`I don't see ${and(x.not_found)} on the ${x.list} list.`, `${missing} லிஸ்ட்ல இல்லையே.`, `${title(missing)} list la illaye.`));
       for (const a of x.ambiguous as { item: string; matches: string[] }[]) {
         const m = join(a.matches);
-        parts.push(say(`Which "${a.item}"? ${m}`, `"${a.item}" எது? ${m}`, `Endha "${a.item}"? ${m}`));
+        parts.push(say(`Which ${a.item}: ${m}?`, `எந்த ${a.item}? ${m}?`, `Endha ${a.item}? ${m}?`));
       }
       return parts.join(" ");
     }
     case "show_list": {
       if (x.items.length === 0) {
-        return say(`The ${x.list} list is empty.`, `${LIST_TA[x.list]} காலியாக உள்ளது.`, `${title(x.list)} list la edhuvum illa.`);
+        return say(`Nothing on the ${x.list} list right now.`, `${LIST_TA[x.list]}ல இப்போ எதுவும் இல்ல.`, `${title(x.list)} list la ippo edhuvum illa.`);
       }
-      const head = say(title(x.list), LIST_TA[x.list], `${title(x.list)} list`);
+      const head = x.list === "chores" ? say("Still to do", "இன்னும் பண்ண வேண்டியது", "Innum panna vendiyadhu") : say("Still to buy", "இன்னும் வாங்க வேண்டியது", "Innum vaanga vendiyadhu");
       return `${head}:\n${(x.items as string[]).map((i) => `• ${i}`).join("\n")}`;
     }
     case "add_expense":
       return say(
-        `Logged ₹${x.amount_rupees} for ${x.category}.`,
-        `₹${x.amount_rupees} செலவு பதிவு செய்தேன் (${x.category}).`,
-        `₹${x.amount_rupees} selavu note panniten (${x.category}).`,
+        `Noted, ₹${x.amount_rupees} for ${x.category}.`,
+        `சரி, ₹${x.amount_rupees} செலவு குறிச்சுக்கிட்டேன் (${x.category}).`,
+        `Seri, ${x.category} ku ₹${x.amount_rupees} note panniten.`,
       );
     case "expense_summary": {
       const lines = (x.by_category as { category: string; rupees: number }[]).map((c) => `• ${c.category}: ₹${c.rupees}`);

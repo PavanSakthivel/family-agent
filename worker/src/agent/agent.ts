@@ -4,6 +4,7 @@ import type { ChatMessage, Provider } from "../llm/types";
 import { confirm, type Lang } from "./confirm";
 import { historyToMessages, loadHistory, saveMessage } from "./history";
 import { isTamil, prefilter } from "./prefilter";
+import { onMyMind } from "./mind";
 import { describeFamily, loadFamily } from "./people";
 import { languageRule, systemPrompt } from "./prompts";
 import { type Speech, speechFor } from "./speech";
@@ -186,8 +187,9 @@ export async function runAgent(opts: {
   const langFrom = languageSource(message, history.filter((r) => r.role === "user").map((r) => r.content));
   lang = replyLanguage(langFrom);
   const family = describeFamily(await loadFamily(db), user);
+  const mind = await onMyMind(db, user.id, now);
   const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(user, now, family, langFrom, voice) },
+    { role: "system", content: systemPrompt(user, now, family, mind, langFrom, voice) },
     ...historyToMessages(history),
     { role: "user", content: message },
   ];

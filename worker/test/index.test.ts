@@ -143,11 +143,11 @@ describe("worker fetch", () => {
     );
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      reply: "Logged ₹450 for vegetables.",
+      reply: "Noted, ₹450 for vegetables.",
       provider: "prefilter",
       failedProviders: [],
       actions: [{ tool: "add_expense", ok: true }],
-      speech: { text: "Logged ₹450 for vegetables.", lang: "en-IN" },
+      speech: { text: "Noted, ₹450 for vegetables.", lang: "en-IN" },
     });
     const saved = await env.DB.prepare("SELECT amount_paise FROM expenses").first();
     expect(saved).toEqual({ amount_paise: 45000 });
