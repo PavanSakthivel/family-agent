@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { User } from "../src/auth";
-import { replyLanguage, runAgent } from "../src/agent/agent";
+import { languageSource, replyLanguage, runAgent } from "../src/agent/agent";
 import { prefilter } from "../src/agent/prefilter";
 import type { Provider } from "../src/llm/types";
 import { makeDb, type TestDb } from "./helpers/d1";
@@ -93,8 +93,15 @@ describe("M2 done check: Tanglish", () => {
     for (const m of ["enna panra", "remind me to pay the electricity bill tomorrow at 6pm", "pm", "Ipo than elunthen"]) await chat(m, [llm]);
     const rules = llm.calls.map((c) => c[0].content);
     expect(rules[1]).toContain("write the reply in plain English");
-    for (const i of [0, 2, 3]) expect(rules[i]).not.toContain("write the reply in plain English");
-    expect(rules[2]).toContain("use the language of the message before it");
+    expect(rules[2]).toContain("write the reply in plain English"); // "pm" follows the English message
+    for (const i of [0, 3]) expect(rules[i]).not.toContain("write the reply in plain English");
+  });
+
+  it("gives short answers the language of the message before them", () => {
+    const earlier = ["plumber ku call panna remind pannu", "make it 7 instead", "ok"];
+    for (const m of ["pm", "PM", "7", "7 pm", "7:30 a.m.", "yes", "ok!"]) expect(languageSource(m, earlier)).toBe("make it 7 instead");
+    for (const m of ["seri", "Ipo than elunthen", "milk", "பால்"]) expect(languageSource(m, earlier)).toBe(m);
+    expect(languageSource("pm", [])).toBe("pm");
   });
 
   it("tells the model to answer Tanglish in Tanglish, on every call", async () => {

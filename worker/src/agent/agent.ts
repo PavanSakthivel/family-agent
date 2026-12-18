@@ -116,6 +116,15 @@ export function replyLanguage(message: string): Lang {
   return isTamil(message) ? "ta" : isTanglish(message) ? "tanglish" : "en";
 }
 
+/** Answers like "pm", "7" or "ok" have no language of their own. */
+const SHORT_ANSWER = /^(?:\d{1,2}(?:[:.]\d{2})?|[ap]\.?m\.?|yes|no|ok|okay|[\s.,!?])+$/i;
+
+/** The message that decides the reply language: the latest one, or for "pm" the one it follows. */
+export function languageSource(message: string, earlier: string[]): string {
+  if (!SHORT_ANSWER.test(message)) return message;
+  return earlier.filter((m) => !SHORT_ANSWER.test(m)).at(-1) ?? message;
+}
+
 export async function runAgent(opts: {
   db: D1Database;
   user: User;
@@ -128,7 +137,7 @@ export async function runAgent(opts: {
   const { db, user, message, now } = opts;
   const source = opts.source ?? null;
   const ctx = { db, user, now, message };
-  const lang = replyLanguage(message);
+  let lang = replyLanguage(message);
   const voice = source === "voice";
   const toolLogs: { actions: Action[]; provider: string | null }[] = [];
 
@@ -171,9 +180,11 @@ export async function runAgent(opts: {
 
   // ---- agent loop
   const history = await loadHistory(db, user.id);
+  const langFrom = languageSource(message, history.filter((r) => r.role === "user").map((r) => r.content));
+  lang = replyLanguage(langFrom);
   const family = (await db.prepare("SELECT name FROM users ORDER BY id").all<{ name: string }>()).results.map((r) => r.name);
   const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(user, now, family, message, voice) },
+    { role: "system", content: systemPrompt(user, now, family, langFrom, voice) },
     ...historyToMessages(history),
     { role: "user", content: message },
   ];
@@ -251,7 +262,7 @@ export async function runAgent(opts: {
       { role: "assistant", content: JSON.stringify({ calls }) },
       {
         role: "user",
-        content: `TOOL_RESULTS ${JSON.stringify(roundActions.map((a) => ({ name: a.name, result: a.result })))}${skipped ? `\n${skipped} more calls were NOT run (limit ${MAX_CALLS_PER_ROUND} at a time).` : ""}\nDo not repeat calls that returned ok:true. Now answer the person with {"reply": "..."${voice ? ', "speech": "..."' : ""}}. ${languageRule(message)}${voice ? ' Add "speech" only for a Tanglish reply, in Tamil script.' : ""}`,
+        content: `TOOL_RESULTS ${JSON.stringify(roundActions.map((a) => ({ name: a.name, result: a.result })))}${skipped ? `\n${skipped} more calls were NOT run (limit ${MAX_CALLS_PER_ROUND} at a time).` : ""}\nDo not repeat calls that returned ok:true. Now answer the person with {"reply": "..."${voice ? ', "speech": "..."' : ""}}. ${languageRule(langFrom)}${voice ? ' Add "speech" only for a Tanglish reply, in Tamil script.' : ""}`,
       },
     );
   }
