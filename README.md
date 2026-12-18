@@ -154,6 +154,7 @@ cd worker
 npm run db:migrate:test                    # only when the branch adds a migration
 npm run deploy:test                        # https://family-agent-test.<you>.workers.dev
 npm run user:add -- "Pavan" en --test      # a login for the test app
+npm run user:add -- "Pavan" --new-token --test   # lost the token: a new one, the old one stops working
 ```
 
 Its keys are set once with `npx wrangler secret put <NAME> --env test`. Both apps share the same free LLM limits.
