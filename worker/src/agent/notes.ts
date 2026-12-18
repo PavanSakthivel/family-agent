@@ -23,7 +23,9 @@ export function notesQuery(db: D1Database, userId: number): D1PreparedStatement 
     .bind(userId);
 }
 
-const words = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((w) => w.length > 2));
+// Two letters can matter ("EB", "AC", "TV"), except in these words, which are in every other sentence.
+const SMALL = new Set("am an as at be by do go he if in is it me my no of on or so to up us we ok da di ma pa ku la um en".split(" "));
+const words = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) ?? []).filter((w) => w.length > 1 && !SMALL.has(w)));
 
 /** Best matches first, by shared words; the newest come next. The LLM judges meaning, so "saavi" can still find "key". */
 export function rankNotes(notes: Note[], text: string): { note: Note; score: number }[] {

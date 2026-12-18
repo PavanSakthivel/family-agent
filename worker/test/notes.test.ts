@@ -110,6 +110,13 @@ describe("facts to remember", () => {
     expect(t.rows("SELECT id FROM notes")).toEqual([]);
   });
 
+  it("finds short household words like EB and AC", async () => {
+    await tool(pavan, "remember", { text: "EB number is 04123" });
+    for (let i = 0; i < 12; i++) await tool(pavan, "remember", { text: `it is our thing ${i}` }, undefined, NOW + 1 + i);
+    expect((await tool(pavan, "recall", { query: "eb" })).facts[0].text).toBe("EB number is 04123");
+    expect(await mind(pavan, "is it EB?")).toContain("EB number is 04123");
+  });
+
   it("never saves bank secrets, but saves ordinary numbers", async () => {
     for (const s of ["my ATM pin is 4321", "card number 4111 1111 1111 1111", "aadhaar 1234-5678-9012", "OTP 559911", "cvv is 123", "gpay password is abc"]) {
       expect(isBankSecret(s), s).toBe(true);
