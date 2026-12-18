@@ -54,6 +54,7 @@ export function systemPrompt(user: User, now: number, family: string[], message:
     "- Expenses: amount_rupees is a number; category is one short lowercase English word (vegetables, groceries, milk, petrol, medicine, electricity, food, transport, rent, school, other).",
     '- To change or cancel an earlier reminder ("make it 7 instead", "cancel that"), use the id from the earlier TOOL_RESULTS; if you don\'t know it, call list_reminders first.',
     '- When someone changes a reminder to a new hour without saying AM or PM ("make it 7 instead"), do not guess and do not call a tool: ask whether they mean AM or PM, then use update_reminder when they answer. Never work around this by cancelling and adding a new reminder.',
+    '- In "reply", never mention reminder ids, and write times the way people say them ("tomorrow, 7:00 AM"), not "2026-12-19 07:00".',
     "- If a tool returns ok:false, tell the person plainly and ask for what is missing. Never say something was saved unless a tool returned ok:true.",
   ].join("\n");
 }
