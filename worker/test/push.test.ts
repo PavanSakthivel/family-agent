@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { testPage } from "../src/push/test-page";
 import { encryptPayload, fromBase64Url, isPushEndpoint, isValidSubscription, parseVapidKey, sendPush, toBase64Url, vapidHeader, vapidPublicKey } from "../src/push/webpush";
 
 // The worked example in RFC 8291, section 5 and appendix A.
@@ -75,5 +76,33 @@ describe("web push", () => {
     const down = vi.fn(async () => { throw new TypeError("network"); });
     expect(await send(down as unknown as typeof fetch)).toEqual({ ok: false, expired: false, error: "network" });
     expect(down).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("notification test page", () => {
+  it("sends a message once, however often Send is tapped while it waits", async () => {
+    const els: Record<string, any> = {};
+    const doc = { getElementById: (id: string) => (els[id] ??= { value: "", disabled: false }) };
+    const waiting: ((r: unknown) => void)[] = [];
+    const fetched = vi.fn(() => new Promise((done) => waiting.push(done)));
+    const js = await testPage("/push-test.js")!.text();
+    new Function("document", "localStorage", "fetch", js)(doc, { getItem: () => "t", setItem() {} }, fetched);
+    const tap = () => els.chat.onsubmit({ preventDefault() {} });
+    doc.getElementById("msg").value = "remind me";
+    const first = tap();
+    await tap();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(els.send.disabled).toBe(true);
+    waiting[0]({ status: 200, ok: true, json: async () => ({ reply: "Done" }) });
+    await first;
+    expect([els.reply.textContent, els.msg.value, els.send.disabled]).toEqual(["Done", "", false]);
+
+    els.msg.value = "again";
+    const second = tap();
+    waiting[1]({ status: 401 });
+    await second;
+    expect(els.reply.textContent).toContain("not known");
+    expect([els.msg.value, els.send.disabled]).toEqual(["again", false]); // can be tried again
+    expect((await testPage("/push-test")!.text())).toContain('<button id="send">');
   });
 });

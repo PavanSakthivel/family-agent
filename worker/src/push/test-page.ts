@@ -53,13 +53,16 @@ $("on").onclick = async () => {
 $("chat").onsubmit = async (ev) => {
   ev.preventDefault();
   const message = $("msg").value.trim();
-  if (!message) return;
+  if (!message || $("send").disabled) return;
+  $("send").disabled = true; // an answer takes a few seconds; a second tap would send it again
   $("reply").textContent = "...";
   try {
     $("reply").textContent = (await api("/api/chat", { message })).reply;
     $("msg").value = "";
   } catch (e) {
     $("reply").textContent = e.message;
+  } finally {
+    $("send").disabled = false;
   }
 };`;
 
@@ -79,7 +82,7 @@ input, button { font: inherit; padding: .6rem; width: 100%; box-sizing: border-b
 <label>1. Your test app login token <input id="token" type="password" autocomplete="off"></label>
 <label>2. Let this device get reminders <button id="on" type="button">Turn on notifications</button></label>
 <p id="status" role="status"></p>
-<form id="chat"><label>3. Set a reminder <input id="msg" placeholder="remind me to drink water in 2 minutes"></label><button>Send</button></form>
+<form id="chat"><label>3. Set a reminder <input id="msg" placeholder="remind me to drink water in 2 minutes"></label><button id="send">Send</button></form>
 <p id="reply" role="status"></p>
 <script src="/push-test.js"></script>
 </html>`;
