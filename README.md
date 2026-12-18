@@ -8,7 +8,7 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 | --- | --- |
 | M0 Accounts and skeleton | Done and live on Cloudflare's free tier (Dec 17, 2026) |
 | M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
-| M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 215 unit tests pass. Tanglish and spoken-reply text are checked on the test app, not deployed live yet. |
+| M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 217 unit tests pass. Tanglish and spoken-reply text are checked on the test app, not deployed live yet. |
 | M3 to M7 | Not started |
 
 The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
@@ -47,7 +47,8 @@ Each try gets 10 seconds, and any error moves to the next. The providers before 
 - **Tools** (`src/agent/tools/`): `add_reminder` (for me, a family member by name, several names, or everyone; optional repeat every N days, weeks, months or years), `list_reminders`, `update_reminder` ("make it 7 instead"), `cancel_reminder`, `add_item`, `tick_item`, `show_list`, `add_expense`, `expense_summary`.
 - **History**: every turn is saved in `chat_messages`; the last 10 messages (plus their tool results) go with each request. History is private to each person.
 - Times are given to the model in IST with the next 7 dates, and stored in UTC. Money is stored in paise. Tamil expense words such as காய்கறி are stored as English categories so monthly totals group together.
-- No schema change: M2 uses the tables from `0001_init.sql`.
+- One small schema change: `0002_user_called.sql` adds `users.called`, what the others call someone ("Amma"). Run `npm run db:migrate:remote` before deploying it live.
+- A reminder for someone without a login is saved for the person writing, to pass it on ("Amma: lock the door").
 
 Tests run against a real in-memory SQLite with the `0001` migration (`test/helpers/d1.ts`), so they check the actual rows.
 
@@ -92,7 +93,7 @@ You need Node.js 20 or later (developed on Node 24). No payment card anywhere.
 5. **Deploy and create your login**
    ```bash
    npm run deploy                       # prints https://family-agent.<you>.workers.dev
-   npm run user:add -- "Pavan" en --remote   # prints your token once
+   npm run user:add -- "Pavan" en --remote   # prints your token once; add --called=Amma if the others say "amma"
    ```
 
 6. **Check it from your phone** (PC can be off):
@@ -114,7 +115,7 @@ cp .dev.vars.example .dev.vars   # add keys for local testing
 npm run db:migrate:local
 npm run user:add -- "Pavan" en   # local token
 npm run dev                      # http://localhost:8787
-npm test                         # 215 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
+npm test                         # 217 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
 npm run typecheck
 ```
 

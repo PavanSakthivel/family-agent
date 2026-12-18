@@ -128,16 +128,26 @@ describe("M2 done check: Tanglish", () => {
     expect((await runAgent({ db: t.db, user: pavan, message: "thayir 1 kilo vanganum", providers: [scripted([wrong.replaceAll("paal 2 packet", "thayir 1 kilo")])], now: NOW, source: "voice" })).speech?.text).toBe("மளிகை லிஸ்ட்-ல் சேர்த்தேன்: தயிர் 1 கிலோ.");
   });
 
-  it("does not save Amma's reminder as the writer's own without naming them", async () => {
-    const call = (text: string) => `{"calls":[{"name":"add_reminder","args":{"text":"${text}","due_ist":"2026-12-18 21:00","for":"me"}}],"reply":"Seri."}`;
-    const ask = '{"reply":"Amma yaaru?"}';
-    for (const m of ["amma ku naalaiku 9 pm ku marundhu saapida remind pannu", "ammaku 9 pm ku marundhu saapida remind pannu"]) {
-      expect((await chat(m, [scripted([call("marundhu saapida"), ask])])).reply).toBe("Amma yaaru?");
-    }
-    expect(t.rows("SELECT id FROM reminders")).toEqual([]);
-    await chat("amma ku marundhu vaanganum, naalaiku 9 pm ku remind pannu", [scripted([call("amma ku marundhu vaanganum")])]);
+  it("never loses Amma from a reminder, whether or not they have a login", async () => {
+    const call = (text: string, who = "me") => `{"calls":[{"name":"add_reminder","args":{"text":"${text}","due_ist":"2026-12-18 21:00","for":"${who}"}}],"reply":"Seri."}`;
+    const told = '{"reply":"Seri, Amma ku solla ungaluku nyabagam paduthuren."}';
+    const medicine = "amma ku naalaiku 9 pm ku marundhu saapida remind pannu";
+    for (const who of ["me", "Amma"]) expect((await chat(medicine, [scripted([call("marundhu saapida", who), told])])).reply).toContain("Amma ku solla");
+    await chat("ammaku marundhu vaanganum, naalaiku 9 pm ku remind pannu", [scripted([call("amma ku marundhu vaanganum")])]);
     await chat("plumber ku call panna naalaiku 9 pm ku remind pannu", [scripted([call("plumber ku call panna")])]);
-    expect(t.rows("SELECT text FROM reminders ORDER BY id")).toEqual([{ text: "amma ku marundhu vaanganum" }, { text: "plumber ku call panna" }]);
+
+    t.rows("INSERT INTO users (name, token_hash, called, created_at) VALUES ('Hema', 'h-hema', 'Amma', 0) RETURNING id");
+    const llm = scripted([call("marundhu saapida"), call("marundhu saapida", "Amma")]);
+    await chat(medicine, [llm]);
+    expect(llm.calls[0][0].content).toContain("Hema (Pavan calls them Amma)");
+    expect(llm.calls[1].at(-1)?.content).toContain('use \\\"for\\\": \\\"Hema\\\"');
+    expect(t.rows("SELECT u.name, r.text FROM reminders r JOIN users u ON u.id = r.recipient_id ORDER BY r.id")).toEqual([
+      { name: "Pavan", text: "Amma: marundhu saapida" },
+      { name: "Pavan", text: "Amma: marundhu saapida" },
+      { name: "Pavan", text: "amma ku marundhu vaanganum" },
+      { name: "Pavan", text: "plumber ku call panna" },
+      { name: "Hema", text: "marundhu saapida" },
+    ]);
   });
 
   it("says plainly that there are no reminders", async () => {

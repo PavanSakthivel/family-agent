@@ -1,6 +1,7 @@
-// A small D1 stand-in backed by Node's built-in SQLite, with the real 0001 migration applied.
+// A small D1 stand-in backed by Node's built-in SQLite, with the real migrations applied.
 // Tests then check the actual rows the tools write.
 import migration from "../../migrations/0001_init.sql?raw";
+import migration2 from "../../migrations/0002_user_called.sql?raw";
 import type { User } from "../../src/auth";
 
 // Loaded by a computed name so the Workers-only tsconfig doesn't need Node's types.
@@ -24,6 +25,7 @@ export interface TestDb {
 export function makeDb(): TestDb {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(migration);
+  sqlite.exec(migration2);
 
   const exec = (sql: string, params: unknown[]): D1Result<Row> => {
     const stmt = sqlite.prepare(sql);

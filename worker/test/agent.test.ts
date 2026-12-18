@@ -162,11 +162,11 @@ describe("agent loop", () => {
 
   it("goes back to the model when a save fails, so it can ask", async () => {
     const llm = scripted([
-      JSON.stringify({ calls: [{ name: "add_reminder", args: { text: "x", due_ist: "2026-12-18 10:00", for: "Paati" } }], reply: "Done!" }),
-      '{"reply":"Who is Paati? I know Pavan and Amma."}',
+      JSON.stringify({ calls: [{ name: "add_reminder", args: { text: "x", due_ist: "2026-12-16 10:00" } }], reply: "Done!" }),
+      '{"reply":"That time has passed."}',
     ]);
-    const res = await chat(pavan, "remind paati at 10 tomorrow", [llm]);
-    expect(res.reply).toBe("Who is Paati? I know Pavan and Amma.");
+    const res = await chat(pavan, "remind me on the 16th at 10", [llm]);
+    expect(res.reply).toBe("That time has passed.");
     expect(t.rows("SELECT id FROM reminders")).toHaveLength(0);
   });
 

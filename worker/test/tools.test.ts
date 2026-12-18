@@ -24,14 +24,22 @@ describe("reminders", () => {
     ]);
   });
 
-  it("resolves a family name case-insensitively, and asks when nobody matches", async () => {
+  it("resolves a family name case-insensitively, and reminds the writer about anyone without a login", async () => {
     await runTool("add_reminder", { text: "pay the EB bill", due_ist: "2026-12-18 18:00", for: "amma" }, pavan);
     expect(t.rows("SELECT created_by, recipient_id FROM reminders")).toEqual([{ created_by: 1, recipient_id: 2 }]);
 
     const r = await runTool("add_reminder", { text: "x", due_ist: "2026-12-18 18:00", for: "Paati" }, pavan);
-    expect(r.ok).toBe(false);
-    expect((r as { error: string }).error).toContain("Pavan, Amma");
-    expect(t.rows("SELECT id FROM reminders")).toHaveLength(1);
+    expect(r).toMatchObject({ ok: true, needs_followup: true, saved: [{ for: "me" }], text: "Paati: x", no_login_yet: ["Paati"] });
+    expect(t.rows("SELECT recipient_id, text FROM reminders WHERE id > 1")).toEqual([{ recipient_id: 1, text: "Paati: x" }]);
+  });
+
+  it("finds people by what the others call them, but not for the person themselves", async () => {
+    t.rows("INSERT INTO users (name, token_hash, called, created_at) VALUES ('Hema', 'h-hema', 'Chithi, Akka', 0) RETURNING id");
+    const hema = { ...pavan, user: { id: 3, name: "Hema", lang: "ta" as const, daily_limit: null } };
+    const add = (who: string, user: typeof pavan) => runTool("add_reminder", { text: "x", due_ist: "2026-12-18 18:00", for: who }, user);
+    for (const who of ["chithi", "AKKA", "அக்கா", "Hema"]) expect(await add(who, pavan)).toMatchObject({ saved: [{ for: "Hema" }] });
+    expect(await add("mom", pavan)).toMatchObject({ saved: [{ for: "Amma" }] });
+    expect(await add("akka", hema)).toMatchObject({ saved: [{ for: "me" }], text: "akka: x" });
   });
 
   it("makes one reminder each for everyone", async () => {
@@ -94,13 +102,27 @@ describe("reminder edge cases", () => {
     expect((await runTool("add_reminder", { ...base, repeat: null }, pavan)).ok).toBe(true);
   });
 
-  it("takes a list of names, and saves nothing if one is unknown or not a name", async () => {
-    for (const who of [["Amma", "Paati"], [], 5, {}, [5]]) {
+  it("keeps the person's name when the model leaves it out, in every language", async () => {
+    const save = async (message: string, text: string) => ((await runTool("add_reminder", { ...base, text, for: "me" }, { ...pavan, message })) as any).text;
+    expect(await save("பாட்டிக்கு நாளை காலை 8 மணிக்கு மாத்திரை போட நினைவூட்டு", "மாத்திரை போட")).toBe("பாட்டி: மாத்திரை போட");
+    expect(await save("தாத்தாவுக்கு மாத்திரை", "மாத்திரை போட")).toBe("தாத்தா: மாத்திரை போட");
+    expect(await save("remind grandma to lock the door", "lock the door")).toBe("Grandma: lock the door");
+    expect(await save("remind me to lock the door", "lock the door")).toBe("lock the door");
+    expect(await save("வங்கிக்கு போக நினைவூட்டு", "வங்கிக்கு போக")).toBe("வங்கிக்கு போக");
+  });
+
+  it("takes a list of names, and saves nothing if one is not a name", async () => {
+    for (const who of [[], 5, {}, [5], ["Amma", ""]]) {
       expect((await runTool("add_reminder", { ...base, for: who }, pavan)).ok).toBe(false);
     }
     expect(t.rows("SELECT id FROM reminders")).toHaveLength(0);
     const r = (await runTool("add_reminder", { ...base, for: ["Amma", "me", "amma"] }, pavan)) as any;
     expect(r.saved).toEqual([{ id: 1, for: "Amma" }, { id: 2, for: "me" }]);
+    await runTool("add_reminder", { ...base, for: ["Amma", "Paati"] }, pavan);
+    expect(t.rows("SELECT recipient_id, text FROM reminders WHERE id > 2 ORDER BY id")).toEqual([
+      { recipient_id: 2, text: base.text },
+      { recipient_id: 1, text: `Paati: ${base.text}` },
+    ]);
   });
 
   it("links each person's repeat to their own series", async () => {

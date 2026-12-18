@@ -1,43 +1,34 @@
 import { ampmUnclear } from "../../util/ampm";
 import { istToUnix, unixToIst } from "../../util/time";
+import { findPerson, loadFamily, namedInMessage, type Person } from "../people";
 import { type Tool, type ToolContext, fail, int, str } from "./types";
-
-interface Person {
-  id: number;
-  name: string;
-}
 
 const SELF_WORDS = new Set(["me", "myself", "i", "self", "நான்", "எனக்கு", "என்னை", "எனக்கே", "enaku", "enakku", "naan", "ennai"]);
 const EVERYONE_WORDS = new Set(["everyone", "everybody", "all", "family", "எல்லாருக்கும்", "எல்லோருக்கும்", "அனைவருக்கும்", "ellarukum", "ellarukkum", "ellorukkum", "ellarum"]);
 const UNITS = new Set(["day", "week", "month", "year"]);
 
 /**
- * Resolves who a reminder is for against users.name. Takes one name or a list of names.
- * Returns the name that didn't match as a string, so the model can ask about it.
+ * Resolves who a reminder is for, from one name or a list of names. Names that aren't in the family come back
+ * in `unknown`. A string means the value makes no sense at all.
  */
-export async function resolveRecipients(ctx: ToolContext, who: unknown): Promise<Person[] | string> {
-  if (Array.isArray(who)) {
-    if (who.length === 0) return "";
-    const people = new Map<number, Person>();
-    for (const w of who) {
-      const found = typeof w === "string" && w.trim() ? await resolveRecipients(ctx, w) : JSON.stringify(w);
-      if (typeof found === "string") return found;
-      for (const p of found) people.set(p.id, p);
+export function resolveRecipients(ctx: ToolContext, family: Person[], who: unknown): { people: Person[]; unknown: string[] } | string {
+  const list = Array.isArray(who) ? who : [who ?? "me"];
+  if (list.length === 0) return "[]";
+  const people = new Map<number, Person>();
+  const unknown: string[] = [];
+  for (const w of list) {
+    if (typeof w !== "string") return JSON.stringify(w);
+    const name = str(w, 60);
+    if (!name && Array.isArray(who)) return JSON.stringify(w);
+    const n = name?.toLowerCase();
+    if (n && EVERYONE_WORDS.has(n)) for (const p of family) people.set(p.id, p);
+    else {
+      const found = !n || SELF_WORDS.has(n) ? { id: ctx.user.id, name: ctx.user.name, called: [] } : findPerson(family, n, ctx.user);
+      if (found) people.set(found.id, found);
+      else unknown.push(name!);
     }
-    return [...people.values()];
   }
-  if (who !== undefined && who !== null && typeof who !== "string") return JSON.stringify(who);
-  const name = str(who, 60)?.toLowerCase();
-  if (!name || SELF_WORDS.has(name)) return [{ id: ctx.user.id, name: ctx.user.name }];
-  if (EVERYONE_WORDS.has(name)) {
-    const all = await ctx.db.prepare("SELECT id, name FROM users ORDER BY id").all<Person>();
-    return all.results;
-  }
-  const row = await ctx.db
-    .prepare("SELECT id, name FROM users WHERE name = ?1 COLLATE NOCASE")
-    .bind(name)
-    .first<Person>();
-  return row ? [row] : String(who);
+  return { people: [...people.values()], unknown };
 }
 
 // Words that may sit between the name and "call panna": "amma ku naalaiku 6 pm ku call panna". Only times, because
@@ -52,25 +43,6 @@ const TIME_WORD =
 export function isOneToContact(message: string | undefined, name: string): boolean {
   const n = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   return !!n && new RegExp(`\\b${n}\\s*(?:u?k?ku)?\\s+(?:${TIME_WORD}\\s+)*(?:call|phone|message|msg)\\s+pann(?:a|anum)\\b`, "i").test(message ?? "");
-}
-
-const KIN = ["amma", "appa", "paati", "patti", "thatha", "akka", "anna", "thambi", "thangachi"];
-
-/** Someone the message has as "<name> ku", such as Amma in "amma ku marundhu saapida remind pannu", or null. */
-function namedWithKu(message: string | undefined, names: string[]): string | null {
-  const words = (message ?? "").toLowerCase().match(/[a-z]+/g) ?? [];
-  const known = new Set([...KIN, ...names.map((n) => n.toLowerCase())]);
-  for (const [i, w] of words.entries()) {
-    if (known.has(w) && /^k?ku$/.test(words[i + 1] ?? "")) return w;
-    const joined = w.replace(/u?k?ku$/, "");
-    if (joined !== w && known.has(joined)) return joined;
-  }
-  return null;
-}
-
-async function familyNames(ctx: ToolContext): Promise<string[]> {
-  const all = await ctx.db.prepare("SELECT name FROM users ORDER BY id").all<{ name: string }>();
-  return all.results.map((r) => r.name);
 }
 
 interface ReminderRow {
@@ -110,21 +82,29 @@ export const addReminder: Tool = {
     if (dueAt === null) return fail('due_ist must be "YYYY-MM-DD HH:MM" in IST');
     if (dueAt <= ctx.now) return fail(`that time (${unixToIst(dueAt)} IST) has already passed`);
 
-    const people = await resolveRecipients(ctx, contact ? "me" : args.for);
-    if (!contact && Array.isArray(people) && people.length === 1 && people[0].id === ctx.user.id) {
+    const family = await loadFamily(ctx.db);
+    const found = resolveRecipients(ctx, family, contact ? "me" : args.for);
+    if (typeof found === "string") return fail(`"for" can't be ${found}; use "me", a name or a list of names`);
+    const { people, unknown } = found;
+    if (!contact && unknown.length === 0 && people.length === 1 && people[0].id === ctx.user.id) {
       // Saving Amma's reminder as the writer's own, without her name in it, would go wrong silently.
-      const others = (await familyNames(ctx)).filter((n) => n !== ctx.user.name);
-      const named = namedWithKu(ctx.message, others);
-      if (named && named !== ctx.user.name.toLowerCase() && !text.toLowerCase().includes(named)) {
-        return fail(
-          `the message says "${named} ku". If the reminder is for ${named}, use that name in "for", or ask who they mean if it isn't a known name (${others.join(", ")}). ` +
-            `If it is for the person writing, keep "${named}" in "text".`,
-        );
+      const named = namedInMessage(ctx.message, family, ctx.user);
+      if (named && !text.toLowerCase().includes(named)) {
+        const person = findPerson(family, named, ctx.user);
+        if (person) {
+          return fail(`the message mentions ${named}. If the reminder is for them, use "for": "${person.name}". If it is for the person writing, keep "${named}" in "text".`);
+        }
+        unknown.push(named[0].toUpperCase() + named.slice(1));
       }
     }
-    if (typeof people === "string") {
-      return fail(`no family member called "${people}"; known names: ${(await familyNames(ctx)).join(", ")}. Ask who they mean.`);
+    // Someone without a login can't get a notification, so the person writing is reminded to tell them.
+    let tellText: string | null = null;
+    if (unknown.length) {
+      const missing = unknown.filter((n) => !text!.toLowerCase().includes(n.toLowerCase()));
+      tellText = missing.length ? `${missing.join(", ")}: ${text}` : text;
+      if (!people.some((p) => p.id === ctx.user.id)) people.push({ id: ctx.user.id, name: ctx.user.name, called: [] });
     }
+    const textFor = (p: Person) => (tellText && p.id === ctx.user.id ? tellText : text!);
 
     let repeat: { unit: string; every: number; untilAt: number | null } | null = null;
     if (args.repeat !== undefined && args.repeat !== null) {
@@ -154,7 +134,7 @@ export const addReminder: Tool = {
               `INSERT INTO reminder_series (created_by, recipient_id, text, first_due_at, repeat_unit, repeat_every, until_at, created_at)
                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
             )
-            .bind(ctx.user.id, p.id, text, dueAt, repeat.unit, repeat.every, repeat.untilAt, ctx.now),
+            .bind(ctx.user.id, p.id, textFor(p), dueAt, repeat.unit, repeat.every, repeat.untilAt, ctx.now),
         );
       }
       // For a repeat, last_insert_rowid() is the series row inserted just above.
@@ -164,7 +144,7 @@ export const addReminder: Tool = {
             `INSERT INTO reminders (created_by, recipient_id, text, due_at, series_id, occurrence, created_at)
              VALUES (?1, ?2, ?3, ?4, ${repeat ? "last_insert_rowid()" : "NULL"}, 0, ?5) RETURNING id`,
           )
-          .bind(ctx.user.id, p.id, text, dueAt, ctx.now),
+          .bind(ctx.user.id, p.id, textFor(p), dueAt, ctx.now),
       );
     }
     const ids = (await ctx.db.batch<{ id: number }>(stmts)).flatMap((r) => r.results.map((row) => row.id));
@@ -172,9 +152,12 @@ export const addReminder: Tool = {
     return {
       ok: true,
       // The reply written with the call would name the wrong person, so the model must write it again.
-      ...(contact ? { needs_followup: true } : {}),
+      ...(contact || tellText ? { needs_followup: true } : {}),
       saved,
-      text,
+      text: people.length === 1 ? textFor(people[0]) : text,
+      ...(tellText
+        ? { no_login_yet: unknown, note: `${unknown.join(" and ")} can't get notifications yet, so the person writing will be reminded, to pass it on. Say that naturally in a few words; don't ask who it is.` }
+        : {}),
       due_ist: unixToIst(dueAt),
       repeat: repeat ? { unit: repeat.unit, every: repeat.every } : null,
     };

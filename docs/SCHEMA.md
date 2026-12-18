@@ -40,6 +40,7 @@ CREATE TABLE users (
   daily_limit  INTEGER,                   -- NULL = use the DAILY_LIMIT var (50). [DECIDED] per-person override is useful
   created_at   INTEGER NOT NULL           -- unix seconds, UTC
 );
+-- 0002_user_called.sql: ALTER TABLE users ADD COLUMN called TEXT;  what the others call them: "Amma,Mom"
 
 -- ---------------------------------------------------------------
 -- Reminders
