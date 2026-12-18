@@ -54,6 +54,20 @@ export function isOneToContact(message: string | undefined, name: string): boole
   return !!n && new RegExp(`\\b${n}\\s*(?:u?k?ku)?\\s+(?:${TIME_WORD}\\s+)*(?:call|phone|message|msg)\\s+pann(?:a|anum)\\b`, "i").test(message ?? "");
 }
 
+const KIN = ["amma", "appa", "paati", "patti", "thatha", "akka", "anna", "thambi", "thangachi"];
+
+/** Someone the message has as "<name> ku", such as Amma in "amma ku marundhu saapida remind pannu", or null. */
+function namedWithKu(message: string | undefined, names: string[]): string | null {
+  const words = (message ?? "").toLowerCase().match(/[a-z]+/g) ?? [];
+  const known = new Set([...KIN, ...names.map((n) => n.toLowerCase())]);
+  for (const [i, w] of words.entries()) {
+    if (known.has(w) && /^k?ku$/.test(words[i + 1] ?? "")) return w;
+    const joined = w.replace(/u?k?ku$/, "");
+    if (joined !== w && known.has(joined)) return joined;
+  }
+  return null;
+}
+
 async function familyNames(ctx: ToolContext): Promise<string[]> {
   const all = await ctx.db.prepare("SELECT name FROM users ORDER BY id").all<{ name: string }>();
   return all.results.map((r) => r.name);
@@ -97,6 +111,17 @@ export const addReminder: Tool = {
     if (dueAt <= ctx.now) return fail(`that time (${unixToIst(dueAt)} IST) has already passed`);
 
     const people = await resolveRecipients(ctx, contact ? "me" : args.for);
+    if (!contact && Array.isArray(people) && people.length === 1 && people[0].id === ctx.user.id) {
+      // Saving Amma's reminder as the writer's own, without her name in it, would go wrong silently.
+      const others = (await familyNames(ctx)).filter((n) => n !== ctx.user.name);
+      const named = namedWithKu(ctx.message, others);
+      if (named && named !== ctx.user.name.toLowerCase() && !text.toLowerCase().includes(named)) {
+        return fail(
+          `the message says "${named} ku". If the reminder is for ${named}, use that name in "for", or ask who they mean if it isn't a known name (${others.join(", ")}). ` +
+            `If it is for the person writing, keep "${named}" in "text".`,
+        );
+      }
+    }
     if (typeof people === "string") {
       return fail(`no family member called "${people}"; known names: ${(await familyNames(ctx)).join(", ")}. Ask who they mean.`);
     }

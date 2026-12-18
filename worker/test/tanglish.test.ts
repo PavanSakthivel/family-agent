@@ -128,6 +128,18 @@ describe("M2 done check: Tanglish", () => {
     expect((await runAgent({ db: t.db, user: pavan, message: "thayir 1 kilo vanganum", providers: [scripted([wrong.replaceAll("paal 2 packet", "thayir 1 kilo")])], now: NOW, source: "voice" })).speech?.text).toBe("மளிகை லிஸ்ட்-ல் சேர்த்தேன்: தயிர் 1 கிலோ.");
   });
 
+  it("does not save Amma's reminder as the writer's own without naming them", async () => {
+    const call = (text: string) => `{"calls":[{"name":"add_reminder","args":{"text":"${text}","due_ist":"2026-12-18 21:00","for":"me"}}],"reply":"Seri."}`;
+    const ask = '{"reply":"Amma yaaru?"}';
+    for (const m of ["amma ku naalaiku 9 pm ku marundhu saapida remind pannu", "ammaku 9 pm ku marundhu saapida remind pannu"]) {
+      expect((await chat(m, [scripted([call("marundhu saapida"), ask])])).reply).toBe("Amma yaaru?");
+    }
+    expect(t.rows("SELECT id FROM reminders")).toEqual([]);
+    await chat("amma ku marundhu vaanganum, naalaiku 9 pm ku remind pannu", [scripted([call("amma ku marundhu vaanganum")])]);
+    await chat("plumber ku call panna naalaiku 9 pm ku remind pannu", [scripted([call("plumber ku call panna")])]);
+    expect(t.rows("SELECT text FROM reminders ORDER BY id")).toEqual([{ text: "amma ku marundhu vaanganum" }, { text: "plumber ku call panna" }]);
+  });
+
   it("gives short answers the language of the message before them", () => {
     const earlier = ["plumber ku call panna remind pannu", "make it 7 instead", "ok"];
     for (const m of ["pm", "PM", "7", "7 pm", "7:30 a.m.", "yes", "ok!"]) expect(languageSource(m, earlier)).toBe("make it 7 instead");
