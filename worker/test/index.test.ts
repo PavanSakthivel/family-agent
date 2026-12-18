@@ -147,6 +147,7 @@ describe("worker fetch", () => {
       provider: "prefilter",
       failedProviders: [],
       actions: [{ tool: "add_expense", ok: true }],
+      speech: { text: "Logged ₹450 for vegetables.", lang: "en-IN" },
     });
     const saved = await env.DB.prepare("SELECT amount_paise FROM expenses").first();
     expect(saved).toEqual({ amount_paise: 45000 });

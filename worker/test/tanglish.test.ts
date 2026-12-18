@@ -100,3 +100,53 @@ describe("M2 done check: Tanglish", () => {
     expect(t.rows("SELECT done FROM list_items")).toEqual([{ done: 1 }]);
   });
 });
+
+describe("Tanglish spelling variants", () => {
+  it.each(["ippo dhaan vandhen", "ipo than elunthen", "naan ezhundhen", "parcel vanthuchu da", "parcel vandhuchu", "saadham waste agidum", "engalke venum nu soltanga", "engaluku venum nu sollitaanga"])(
+    "%s is Tanglish and goes to the LLM",
+    (m) => {
+      expect(replyLanguage(m)).toBe("tanglish");
+      expect(prefilter(m)).toBeNull();
+    },
+  );
+});
+
+describe("voice replies", () => {
+  let t: TestDb;
+  let pavan: User;
+  beforeEach(() => {
+    t = makeDb();
+    pavan = t.addUser("Pavan");
+  });
+  const say = (message: string, replies: (string | Error)[] = [], source = "voice") => {
+    const llm = scripted(replies);
+    return { llm, res: runAgent({ db: t.db, user: pavan, message, providers: [llm], now: NOW, source, routeOpts: { timeoutMs: 1000 } }) };
+  };
+
+  it("shows Tanglish but speaks Tamil script", async () => {
+    const { llm, res } = say("parcel vanthucha da", ['{"reply":"Innum varala.","speech":"இன்னும் வரல."}']);
+    expect(await res).toMatchObject({ reply: "Innum varala.", speech: { text: "இன்னும் வரல.", lang: "ta-IN" } });
+    expect(llm.calls[0][0].content).toContain('also add "speech"');
+    expect(t.rows("SELECT content FROM chat_messages WHERE role = 'assistant'")).toEqual([{ content: "Innum varala." }]);
+  });
+
+  it("speaks quick commands and failed-LLM confirmations in Tamil script too", async () => {
+    expect((await say("milk add pannu").res).speech).toEqual({ text: "மளிகை லிஸ்ட்-ல் சேர்த்தேன்: milk.", lang: "ta-IN" });
+    const { res } = say("enna vaanganum", ['{"calls":[{"name":"show_list","args":{}}]}', new Error("429")]);
+    expect((await res).speech?.text).toContain("மளிகை லிஸ்ட்");
+  });
+
+  it("uses an English voice for English, and a Tamil voice if the model forgets speech", async () => {
+    expect((await say("add eggs").res).speech).toEqual({ text: "Added to groceries: eggs.", lang: "en-IN" });
+    expect((await say("hello", ['{"reply":"Hi Pavan!"}']).res).speech).toEqual({ text: "Hi Pavan!", lang: "en-IN" });
+    // Tanglish we don't recognise still gets the Tamil voice, because the model wrote a spoken version.
+    expect((await say("nalla iruken", ['{"reply":"Super da!","speech":"சூப்பர் டா!"}']).res).speech).toEqual({ text: "சூப்பர் டா!", lang: "ta-IN" });
+    expect((await say("enna panra", ['{"reply":"Enna venum sollunga"}']).res).speech).toEqual({ text: "Enna venum sollunga", lang: "ta-IN" });
+  });
+
+  it("asks for and returns speech only for voice messages", async () => {
+    const { llm, res } = say("enna panra", ['{"reply":"Summa dhaan."}'], "pwa");
+    expect((await res).speech).toBeUndefined();
+    expect(llm.calls[0][0].content).not.toContain('"speech"');
+  });
+});

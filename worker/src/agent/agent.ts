@@ -5,6 +5,7 @@ import { confirm, type Lang } from "./confirm";
 import { historyToMessages, loadHistory, saveMessage } from "./history";
 import { isTamil, prefilter } from "./prefilter";
 import { languageRule, systemPrompt } from "./prompts";
+import { type Speech, speechFor } from "./speech";
 import { isTanglish } from "./tanglish";
 import { getTool, runTool, type ToolResult } from "./tools";
 
@@ -27,6 +28,8 @@ export interface AgentResult {
   provider: string | null;
   failedProviders: string[];
   actions: Action[];
+  /** Only for voice messages: what to say out loud. */
+  speech?: Speech;
 }
 
 /** The top-level {...} pieces of a text, ignoring braces inside strings. */
@@ -59,18 +62,20 @@ function jsonObjects(text: string): Record<string, unknown>[] {
  * row: Groq sometimes sends {"calls"} and {"reply"} separately, which are joined here.
  * Returns null when there is no usable JSON object, so plain text can be used as the reply.
  */
-export function parseAgentOutput(text: string): { calls: ToolCall[]; reply: string | null } | null {
+export function parseAgentOutput(text: string): { calls: ToolCall[]; reply: string | null; speech?: string } | null {
   const calls: ToolCall[] = [];
   let reply: string | null = null;
+  let speech: string | undefined;
   for (const o of jsonObjects(text)) {
     const part = readObject(o);
     calls.push(...part.calls);
     reply = part.reply ?? reply;
+    speech = part.speech ?? speech;
   }
-  return calls.length === 0 && reply === null ? null : { calls, reply };
+  return calls.length === 0 && reply === null ? null : { calls, reply, ...(speech ? { speech } : {}) };
 }
 
-function readObject(o: Record<string, unknown>): { calls: ToolCall[]; reply: string | null } {
+function readObject(o: Record<string, unknown>): { calls: ToolCall[]; reply: string | null; speech?: string } {
   const rawCalls = Array.isArray(o.calls) ? o.calls : Array.isArray(o.tool_calls) ? o.tool_calls : typeof o.name === "string" ? [o] : [];
   const calls: ToolCall[] = [];
   for (const c of rawCalls) {
@@ -90,7 +95,8 @@ function readObject(o: Record<string, unknown>): { calls: ToolCall[]; reply: str
     calls.push({ name, args: args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {} });
   }
   const reply = typeof o.reply === "string" && o.reply.trim() ? o.reply.trim() : null;
-  return { calls, reply };
+  const speech = typeof o.speech === "string" && o.speech.trim() ? { speech: o.speech.trim() } : {};
+  return { calls, reply, ...speech };
 }
 
 export function replyLanguage(message: string): Lang {
@@ -110,11 +116,12 @@ export async function runAgent(opts: {
   const source = opts.source ?? null;
   const ctx = { db, user, now, message };
   const lang = replyLanguage(message);
+  const voice = source === "voice";
   const toolLogs: { actions: Action[]; provider: string | null }[] = [];
 
   // The whole turn is saved at the end, in one transaction: a turn the LLM never answered leaves no
   // user row without a reply, so history always alternates and starts with the person.
-  const finish = async (reply: string, provider: string | null, failedProviders: string[], actions: Action[]): Promise<AgentResult> => {
+  const finish = async (reply: string, provider: string | null, failedProviders: string[], actions: Action[], spoken: string | null): Promise<AgentResult> => {
     const save = (role: "user" | "assistant" | "tool", content: string, by: string | null) =>
       saveMessage(db, { userId: user.id, role, content, provider: by, source, now });
     try {
@@ -127,8 +134,11 @@ export async function runAgent(opts: {
       // The tools may already have saved something, so the person must still get the reply (a retry would duplicate it).
       console.error("saving chat history failed:", err);
     }
-    return { reply, provider, failedProviders, actions };
+    return { reply, provider, failedProviders, actions, ...(voice ? { speech: speechFor(reply, spoken) } : {}) };
   };
+  /** The Tamil-script version of confirmations we wrote ourselves in Tanglish. */
+  const spokenConfirm = (done: Action[]) =>
+    lang === "tanglish" ? done.map((a) => confirm(a.name, a.result, "ta")).join("\n") : null;
 
   // ---- fast path: no LLM
   const hit = prefilter(message);
@@ -139,7 +149,7 @@ export async function runAgent(opts: {
     if (!missedTick) {
       const actions: Action[] = [{ name: hit.tool, args: hit.args, result }];
       toolLogs.push({ actions, provider: "prefilter" });
-      return finish(confirm(hit.tool, result, lang), "prefilter", [], actions);
+      return finish(confirm(hit.tool, result, lang), "prefilter", [], actions, spokenConfirm(actions));
     }
   }
 
@@ -147,13 +157,14 @@ export async function runAgent(opts: {
   const history = await loadHistory(db, user.id);
   const family = (await db.prepare("SELECT name FROM users ORDER BY id").all<{ name: string }>()).results.map((r) => r.name);
   const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(user, now, family, message) },
+    { role: "system", content: systemPrompt(user, now, family, message, voice) },
     ...historyToMessages(history),
     { role: "user", content: message },
   ];
   const actions: Action[] = [];
   const failedProviders: string[] = [];
   let reply: string | null = null;
+  let spoken: string | null = null;
   let provider: string | null = null;
 
   for (let round = 0; round < MAX_ROUNDS && reply === null; round++) {
@@ -179,6 +190,7 @@ export async function runAgent(opts: {
     }
     if (parsed.calls.length === 0) {
       reply = parsed.reply;
+      spoken = parsed.speech ?? null;
       break;
     }
     // Out of rounds: these calls won't run, so a reply that confirms them would be false.
@@ -201,18 +213,20 @@ export async function runAgent(opts: {
     );
     if (parsed.reply && allWritesOk && skipped === 0) {
       reply = parsed.reply;
+      spoken = parsed.speech ?? null;
       break;
     }
     messages.push(
       { role: "assistant", content: JSON.stringify({ calls }) },
       {
         role: "user",
-        content: `TOOL_RESULTS ${JSON.stringify(roundActions.map((a) => ({ name: a.name, result: a.result })))}${skipped ? `\n${skipped} more calls were NOT run (limit ${MAX_CALLS_PER_ROUND} at a time).` : ""}\nDo not repeat calls that returned ok:true. Now answer the person with {"reply": "..."}. ${languageRule(message)}`,
+        content: `TOOL_RESULTS ${JSON.stringify(roundActions.map((a) => ({ name: a.name, result: a.result })))}${skipped ? `\n${skipped} more calls were NOT run (limit ${MAX_CALLS_PER_ROUND} at a time).` : ""}\nDo not repeat calls that returned ok:true. Now answer the person with {"reply": "..."${voice ? ', "speech": "..."' : ""}}. ${languageRule(message)}${voice ? ' Add "speech" only for a Tanglish reply, in Tamil script.' : ""}`,
       },
     );
   }
 
   if (reply === null) {
+    spoken = actions.length ? spokenConfirm(actions) : lang === "en" ? null : "மன்னிக்கவும், புரியல. இன்னொரு தடவை சொல்லுங்க.";
     reply = actions.length
       ? actions.map((a) => confirm(a.name, a.result, lang)).join("\n")
       : lang === "ta"
@@ -221,5 +235,5 @@ export async function runAgent(opts: {
           ? "Sorry, puriyala. Innoru thadava sollunga."
           : "Sorry, I didn't catch that. Could you say it again?";
   }
-  return finish(reply, provider, failedProviders, actions);
+  return finish(reply, provider, failedProviders, actions, spoken);
 }

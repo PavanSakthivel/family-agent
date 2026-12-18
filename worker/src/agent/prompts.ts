@@ -23,7 +23,13 @@ export function languageRule(message: string): string {
     : "Write the reply in English letters, never Tamil script, because the latest message is in English letters, even if earlier messages were in Tamil: English for English, Tanglish (Tamil in English letters) for Tanglish. Only names, list items and reminder texts may stay in Tamil script.";
 }
 
-export function systemPrompt(user: User, now: number, family: string[], message: string): string {
+/** Added only for voice messages, because phone voices mispronounce Tanglish written in English letters. */
+const VOICE_RULES = [
+  '- This message was spoken and your reply will be read aloud. Keep it to one or two short sentences. Whenever you write a Tanglish "reply", also add "speech": the same reply in Tamil script (the reply itself stays in English letters) for a Tamil text-to-speech voice.',
+  '- In "speech", use everyday spoken Tamil with correct Tamil spelling, not formal Tamil ("ippo dhaan ezhundhen" is "இப்போ தான் எழுந்தேன்"). Write English words the way they sound in Tamil script (message = மெசேஜ், waste = வேஸ்ட்). Write times, dates and amounts as spoken words (10:00 = காலை பத்து மணி). No emoji, bullets or symbols.',
+];
+
+export function systemPrompt(user: User, now: number, family: string[], message: string, voice = false): string {
   const today = istDay(now);
   const todayName = WEEKDAYS[new Date((now + IST_OFFSET_SECONDS) * 1000).getUTCDay()];
   return [
@@ -40,6 +46,7 @@ export function systemPrompt(user: User, now: number, family: string[], message:
     '- With add_reminder, update_reminder, cancel_reminder, add_item, tick_item or add_expense you may include "reply" in the same object, confirming what was saved (what, when in IST, for whom).',
     '- With list_reminders, show_list or expense_summary, leave "reply" out. You will get a message starting with TOOL_RESULTS; then answer {"reply": "..."} using those results.',
     '- If no tool is needed, or you must ask a question, answer {"reply": "..."}.',
+    ...(voice ? VOICE_RULES : []),
     "",
     "Tools:",
     ...TOOLS.map((t) => `- ${t.doc}`),
@@ -48,6 +55,7 @@ export function systemPrompt(user: User, now: number, family: string[], message:
     '- Times: give due_ist as "YYYY-MM-DD HH:MM", 24-hour IST. "tomorrow 10am" is tomorrow\'s date at 10:00. If a reminder has no time or day, ask for it.',
     "- Tamil time words: காலை = morning (AM), மதியம் = noon/afternoon, மாலை or சாயங்காலம் = evening (PM), இரவு or ராத்திரி = night (PM); இன்று = today, நாளை = tomorrow, நாளை மறுநாள் = day after tomorrow; மணிக்கு = at o'clock. காலை 10 மணிக்கு = 10:00, மாலை 6 மணிக்கு = 18:00, இரவு 9 மணிக்கு = 21:00.",
     "- Tanglish spelling varies, so go by sound. Days: innaiku/inniki = today, naalaiku/nalaiku = tomorrow, naalanniku = day after tomorrow. Times: kaalaila = morning (AM), madhiyam = afternoon, saayangaalam = evening (PM), raathiri/nightu = night (PM), mani/maniku = o'clock. kaalaila 10 maniku = 10:00, saayangaalam 6 maniku = 18:00.",
+    "- The same Tanglish word is typed many ways: th/dh/d, l/zh, n/nn, and long vowels written short. ipo/ippo = now, than/dhaan = just/only (not English \"than\"), elunthen/ezhundhen = I woke up, vanthuchu/vandhuchu = it came, agidum/aagidum = it will become, aio/aiyo = oh no, engalke/engaluku = for us, venum = want/need, ne/nu after a phrase = that (\"venum nu sollitaanga\" = they said they want it), da/di/pa = a friendly ending, not a name.",
     "- Tanglish words: -ku = to/for (ammaku = for Amma, enaku = for me), -um ... -um = and (paalum muttaiyum = paal and muttai), nyabagam/remind pannu = remind, vaanganum = need to buy (add_item), vaangiten/vaangiyachu = bought (tick_item), selavu/aachu with an amount = spent (add_expense), maathu = change, vendam = don't or cancel. Examples: \"naalaiku kaalaila 10 maniku plumber ku call panna remind pannu\" is add_reminder {\"text\": \"plumber ku call pannanum\", \"due_ist\": tomorrow 10:00, \"for\": \"me\"}; \"paal muttai vaanganum\" is add_item {\"items\": [\"paal\", \"muttai\"]}; \"kaikari ku 450 aachu\" is add_expense {\"amount_rupees\": 450, \"category\": \"vegetables\"}.",
     '- If tick_item returns not_found, look in still_on_list for the same thing in another spelling or language (paal = பால் = milk) and call tick_item again with the exact text from the list.',
     '- Reminder "for": "me" when the person means themselves (me, எனக்கு, enaku); otherwise the exact family name from the list (அம்மா = Amma, அப்பா = Appa when they are in the list); a list of names for several people; "everyone" for the whole family. If nobody matches, ask.',

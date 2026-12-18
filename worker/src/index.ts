@@ -1,5 +1,6 @@
 import { authenticate } from "./auth";
 import { replyLanguage, runAgent } from "./agent/agent";
+import { speechFor } from "./agent/speech";
 import type { Env } from "./env";
 import { providersFromEnv } from "./llm/providers";
 import { AllProvidersFailed } from "./llm/router";
@@ -93,6 +94,7 @@ export default {
             provider: result.provider,
             failedProviders: result.failedProviders,
             actions: result.actions.map((a) => ({ tool: a.name, ok: a.result.ok })),
+            ...(result.speech ? { speech: result.speech } : {}),
           },
           200,
           cors,
@@ -107,7 +109,13 @@ export default {
               ? "மன்னிக்கவும், இப்போது பதில் சொல்ல முடியவில்லை. சிறிது நேரம் கழித்து முயற்சிக்கவும்."
               : "Sorry, I can't answer right now. Please try again in a little while.";
           return json(
-            { reply, provider: null, failedProviders: err.attempts.map((a) => a.provider) },
+            {
+              reply,
+              ...(source === "voice"
+                ? { speech: speechFor(reply, replyLanguage(message) !== "tanglish" ? null : "சாரி, இப்போ பதில் சொல்ல முடியல. கொஞ்ச நேரம் கழிச்சு ட்ரை பண்ணுங்க.") }
+                : {}),
+              provider: null, failedProviders: err.attempts.map((a) => a.provider),
+            },
             503,
             cors,
           );

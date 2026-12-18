@@ -8,7 +8,7 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 | --- | --- |
 | M0 Accounts and skeleton | Done and live on Cloudflare's free tier (Dec 17, 2026) |
 | M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
-| M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 155 unit tests pass. |
+| M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 200 unit tests pass. Tanglish and spoken replies are not checked live yet. |
 | M3 to M7 | Not started |
 
 The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
@@ -42,6 +42,7 @@ Each try gets 10 seconds, and any error moves to the next. The providers before 
 
 - **Fast paths, no LLM** (`src/agent/prefilter.ts`): "add milk and eggs", "show groceries", "bought milk", "spent 450 on vegetables", and Tamil ones such as "பால் மற்றும் முட்டை சேர்", "மளிகை லிஸ்ட் காட்டு", "பால் வாங்கியாச்சு", "காய்கறிக்கு 450 ரூபாய் செலவு". These save the daily LLM quota.
 - **Tanglish** (`src/agent/tanglish.ts`): Tamil in English letters works in the same fast paths ("milk um egg um add pannu", "grocery list kaattu", "milk vaangiten", "kaikari ku 450 selavu") and gets Tanglish replies. Other Tanglish goes to the LLM, which is told common words and spellings.
+- **Voice replies** (`src/agent/speech.ts`): with `"source": "voice"` the response also has `speech`, e.g. `{"text": "இன்னும் வரல.", "lang": "ta-IN"}`. The screen shows Tanglish, but the phone should read out `speech.text` with a voice for `speech.lang`, because text-to-speech voices mispronounce Tanglish in English letters.
 - **Everything else goes to the LLM** (`src/agent/agent.ts`), which answers in JSON tool calls. A save can be confirmed in the same call; reading a list or a summary takes a second call. At most 3 LLM calls per message. If the LLM fails after something was saved, the reply still says what was saved.
 - **Tools** (`src/agent/tools/`): `add_reminder` (for me, a family member by name, several names, or everyone; optional repeat every N days, weeks, months or years), `list_reminders`, `update_reminder` ("make it 7 instead"), `cancel_reminder`, `add_item`, `tick_item`, `show_list`, `add_expense`, `expense_summary`.
 - **History**: every turn is saved in `chat_messages`; the last 10 messages (plus their tool results) go with each request. History is private to each person.
@@ -113,7 +114,7 @@ cp .dev.vars.example .dev.vars   # add keys for local testing
 npm run db:migrate:local
 npm run user:add -- "Pavan" en   # local token
 npm run dev                      # http://localhost:8787
-npm test                         # 155 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
+npm test                         # 200 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
 npm run typecheck
 ```
 

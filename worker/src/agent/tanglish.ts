@@ -9,7 +9,7 @@ import { isKnownCategory } from "./tools/expenses";
 // Words that show up in Tanglish but hardly ever in English. One is enough to keep a message away from
 // the English patterns, which would read "add milk pannu" as an item called "milk pannu".
 const MARKER =
-  /\b(pann[uai]\w*|vaa?ng[aiu]\w*|kaa?tt?u\w*|soll[ua]\w*|enna|enakk?u|selav\w*|ser(?:u|unga|thu\w*|thidu\w*|kk?anum)|iruk\w*|ven[ua]m|vendaa?m|naa?lai\w*|naa?lann?ik\w*|inn?ai?k\w*|inniki\w*|manikk?u|k?ku|la|um|(?:ny|gn|niy)aa?bag\w*|kaa?lai\w*|saa?ya[n]?gaa?l\w*|raa?thiri\w*|ammakk?u|appakk?u|maathu\w*|eppo|evlo|evalavu|illa|mudinj\w*|aachu|aagidu\w*)\b/i;
+  /\b(pann[uai]\w*|vaa?ng[aiu]\w*|kaa?tt?u\w*|soll[ua]\w*|enna|enakk?u|selav\w*|ser(?:u|unga|thu\w*|thidu\w*|kk?anum)|iruk\w*|ven[ua]m|vendaa?m|naa?lai\w*|naa?lann?ik\w*|inn?ai?k\w*|inniki\w*|manikk?u|k?ku|la|um|(?:ny|gn|niy)aa?bag\w*|kaa?lai\w*|saa?ya[n]?gaa?l\w*|raa?thiri\w*|ammakk?u|appakk?u|maathu\w*|eppo|evlo|evalavu|illa|mudinj\w*|aachu|aa?gidu\w*|ippo|dhaan|engal\w*|sol(?:l?i)?tt?aa?nga|van(?:th|dh)\w*|varum|e(?:l|zh)un(?:th|dh)\w*)\b/i;
 
 export function isTanglish(text: string): boolean {
   return !/[\u0B80-\u0BFF]/.test(text) && MARKER.test(text);
