@@ -143,7 +143,7 @@ export default {
           const reply =
             replyLanguage(message) === "tanglish"
               ? "Sorry, ippo badhil solla mudiyala. Konja neram kazhichu try pannunga."
-              : user.lang === "ta"
+              : user.lang === "ta" || replyLanguage(message) === "ta"
               ? "மன்னிக்கவும், இப்போது பதில் சொல்ல முடியவில்லை. சிறிது நேரம் கழித்து முயற்சிக்கவும்."
               : "Sorry, I can't answer right now. Please try again in a little while.";
           return json(

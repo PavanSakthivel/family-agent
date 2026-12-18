@@ -203,6 +203,14 @@ describe("push routes and the minute job", () => {
     expect(read).not.toHaveBeenCalled();
   });
 
+  it("says sorry in the language of the message when no LLM answers", async () => {
+    const env = await makeEnv(); // an English profile, no providers
+    const sorry = async (message: string) => ((await (await call(env, "/api/chat", { message })).json()) as { reply: string }).reply;
+    expect(await sorry("நாளைக்கு என்ன இருக்கு")).toContain("மன்னிக்கவும்");
+    expect(await sorry("naalaiku enna iruku")).toContain("badhil solla mudiyala");
+    expect(await sorry("what is on for tomorrow")).toContain("I can't answer");
+  });
+
   it("serves the test page only on the test app", async () => {
     const live = await makeEnv();
     const test = { ...live, PUSH_TEST_PAGE: "1" };
