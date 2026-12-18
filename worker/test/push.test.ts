@@ -45,7 +45,7 @@ describe("web push", () => {
 
   it("only accepts real push services", () => {
     for (const ok of [sub.endpoint, "https://updates.push.services.mozilla.com/wpush/v2/x", "https://web.push.apple.com/x", "https://sg2p.notify.windows.com/w/?token=x"]) expect(isPushEndpoint(ok), ok).toBe(true);
-    for (const bad of ["http://fcm.googleapis.com/x", "https://evil.com/fcm.googleapis.com", "https://fcm.googleapis.com.evil.com/x", "https://evilpush.apple.com.co", "https://notpush.apple.com/x", "https://fcm.googleapis.com:8443/x", "https://a@fcm.googleapis.com/x", "https://localhost/x", "", null, 5]) {
+    for (const bad of ["http://fcm.googleapis.com/x", "https://evil.com/fcm.googleapis.com", "https://fcm.googleapis.com.evil.com/x", "https://evilpush.apple.com.co", "https://notpush.apple.com/x", "https://fcm.googleapis.com:8443/x", "https://a@fcm.googleapis.com/x", "https://:pass@fcm.googleapis.com/x", "https://localhost/x", "", null, 5]) {
       expect(isPushEndpoint(bad), String(bad)).toBe(false);
     }
     expect(isValidSubscription(sub)).toBe(true);
