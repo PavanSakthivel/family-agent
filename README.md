@@ -9,7 +9,7 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 | M0 Accounts and skeleton | Done and live on Cloudflare's free tier (Dec 17, 2026) |
 | M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
 | M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 229 unit tests pass. Tanglish, spoken-reply text and memory are merged and checked on the test app, not deployed live yet. |
-| M3 Reminder delivery | Built, on the test app; waiting for a check on a real phone: 259 unit tests pass. |
+| M3 Reminder delivery | Built, not live yet: 259 unit tests pass. On the test app, a one-off and a daily reminder reached an iPhone; a second person's phone is still to be checked. |
 | M4 to M7 | Not started |
 
 The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
@@ -56,7 +56,7 @@ Tests run against a real in-memory SQLite with the real migrations (`test/helper
 
 ### M3: how reminders reach a phone
 
-- A job runs every minute (`triggers.crons` in `wrangler.jsonc`, code in `src/cron/reminders.ts`). It claims each due reminder before sending, so overlapping runs or a crash can't send one twice, and creates the next repeat in the same transaction.
+- A job runs every minute (`triggers.crons` in `wrangler.jsonc`, code in `src/cron/reminders.ts`). It claims each due reminder before sending, so overlapping runs or a crash can't send one twice, and creates the next repeat in the same transaction. It sends one at a time, at most 6 a minute, to fit the free plan's limits (10 ms of processor time, 50 outside requests); the rest go a minute later.
 - After an outage, an overdue reminder arrives once, marked late, and a repeat moves on to its next future time. A send stuck for 10 minutes is marked `failed`, never resent.
 - At 03:00 IST the same job deletes chat older than 30 days and usage counts older than 90 days. Saved facts, lists and expenses stay.
 - `src/push/webpush.ts` encrypts and signs notifications with WebCrypto, no library, and is tested against the example in RFC 8291. Google, Apple or Mozilla only relay encrypted text.
