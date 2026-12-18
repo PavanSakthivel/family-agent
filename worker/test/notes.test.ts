@@ -84,6 +84,15 @@ describe("facts to remember", () => {
     expect((await tool(pavan, "forget", {})).ok).toBe(false);
   });
 
+  it("saves phone numbers and bill numbers, but still no card or Aadhaar numbers", () => {
+    for (const s of ["plumber +91 98765 43210", "Amma phone 919876543210", "our EB number is 041234567890", "gas consumer number 1234 5678 9012 3456", "மின் எண் 041234567890"]) {
+      expect(isBankSecret(s), s).toBe(false);
+    }
+    for (const s of ["4111 1111 1111 1111", "234567890123", "+4111 1111 1111 1111", "phone bill card 4111111111111111", "EB number 041234567890 and aadhar 2345 6789 0123", "bank account 123456789012"]) {
+      expect(isBankSecret(s), s).toBe(true);
+    }
+  });
+
   it("never saves bank secrets, but saves ordinary numbers", async () => {
     for (const s of ["my ATM pin is 4321", "card number 4111 1111 1111 1111", "aadhaar 1234-5678-9012", "OTP 559911", "cvv is 123", "gpay password is abc"]) {
       expect(isBankSecret(s), s).toBe(true);

@@ -5,12 +5,21 @@ import { type Tool, type ToolContext, fail, int, str } from "./types";
 const MAX_TEXT = 300;
 const MAX_FOUND = 40;
 
+const BILL =
+  /\b(?:eb|tneb|tangedco|electric\w*|current bill|gas|indane|water|consumer|policy|lic|insurance|fastag|phone|mobile)\b|மின்|கேஸ்|போன்/i;
+const BANK = /\b(?:cards?|debit|credit|bank\w*|upi|aadh?aa?r|adh?aa?r)\b|ஆதார்|கார்டு|வங்கி|பேங்க்/i;
+
 /**
  * Bank secrets don't belong here: every fact is sent to the LLM providers, and anyone with the phone can ask for it.
  * Catches card-like numbers, OTPs, CVVs, and bank or card PINs and passwords. Wifi passwords are fine.
  */
 export function isBankSecret(text: string): boolean {
-  if (/\d(?:[ -]?\d){11,18}/.test(text)) return true; // card and Aadhaar numbers
+  // 12 to 19 digits look like a card or Aadhaar number, unless it is a phone number (+91 ...) or the text says it is a bill's.
+  const bill = BILL.test(text) && !BANK.test(text);
+  for (const [n] of text.matchAll(/\+?\d(?:[ -]?\d){11,18}/g)) {
+    const phone = n.startsWith("+") && n.replace(/\D/g, "").length <= 13;
+    if (!phone && !bill) return true;
+  }
   if (/\b(?:otp|cvv)\b/i.test(text)) return true;
   return (
     /\b(?:atm|bank\w*|card|debit|credit|upi|gpay|phonepe|paytm|net ?banking)\b/i.test(text) &&
