@@ -90,6 +90,12 @@ describe("reminders", () => {
     expect((await add()).saved[0].id).toBe(9); // set again after cancelling
   });
 
+  it("sees a name that is already in the text, however it is capitalised", async () => {
+    const add = (message: string, text: string) => runTool("add_reminder", { text, due_ist: "2026-12-18 18:00", for: "me" }, { ...pavan, message }) as Promise<any>;
+    expect(await add("Remind Amma's tablet to me, call amma", "call amma")).toMatchObject({ ok: true, text: "call amma" });
+    expect((await add("Remind Amma to walk", "walk")).ok).toBe(false); // the name really is missing
+  });
+
   it("lists, updates and cancels only reminders you set or receive", async () => {
     await runTool("add_reminder", { text: "call the plumber", due_ist: "2026-12-18 10:00" }, pavan);
     await runTool("add_reminder", { text: "temple", due_ist: "2026-12-20 06:00", repeat: { unit: "week" } }, amma);

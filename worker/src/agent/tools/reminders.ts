@@ -89,7 +89,7 @@ export const addReminder: Tool = {
     if (!contact && unknown.length === 0 && people.length === 1 && people[0].id === ctx.user.id) {
       // Saving Amma's reminder as the writer's own, without her name in it, would go wrong silently.
       const named = namedInMessage(ctx.message, family, ctx.user);
-      if (named && !text.toLowerCase().includes(named)) {
+      if (named && !text.toLowerCase().includes(named.toLowerCase())) {
         const person = findPerson(family, named, ctx.user);
         if (person) {
           return fail(`the message mentions ${named}. If the reminder is for them, use "for": "${person.name}". If it is for the person writing, keep "${named}" in "text".`);
