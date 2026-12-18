@@ -130,6 +130,20 @@ describe("M2 done check: Tanglish", () => {
     expect((await runAgent({ db: t.db, user: pavan, message: "thayir 1 kilo vanganum", providers: [scripted([wrong.replaceAll("paal 2 packet", "thayir 1 kilo")])], now: NOW, source: "voice" })).speech?.text).toBe("சரி, தயிர் 1 கிலோ லிஸ்ட்ல போட்டுட்டேன்.");
   });
 
+  it("knows 'amma ku call panna' is for the person writing when the model answers with Amma's real name", async () => {
+    t.rows("INSERT INTO users (name, token_hash, called, created_at) VALUES ('Hema', 'h-hema', 'Amma', 0) RETURNING id");
+    const call = (text: string, due = "16:00") => `{"calls":[{"name":"add_reminder","args":{"text":"${text}","due_ist":"2026-12-18 ${due}","for":"Hema"}}],"reply":"Seri."}`;
+    const me = '{"reply":"Seri, ungaluku remind pannuren."}';
+    await chat("amma ku naalaiku 4 pm ku call panna remind pannu", [scripted([call("call panna"), me])]);
+    await chat("mom ku naalaiku 5 pm ku call panna remind pannu", [scripted([call("Hema ku call panna", "17:00"), me])]);
+    await chat("amma ku naalaiku 4 pm ku marundhu saapida remind pannu", [scripted([call("marundhu saapida")])]);
+    expect(t.rows("SELECT u.name, r.text FROM reminders r JOIN users u ON u.id = r.recipient_id ORDER BY r.id")).toEqual([
+      { name: "Pavan", text: "Amma ku call panna" },
+      { name: "Pavan", text: "Hema ku call panna" },
+      { name: "Hema", text: "marundhu saapida" },
+    ]);
+  });
+
   it("never loses Amma from a reminder, whether or not they have a login", async () => {
     const call = (text: string, who = "me") => `{"calls":[{"name":"add_reminder","args":{"text":"${text}","due_ist":"2026-12-18 21:00","for":"${who}"}}],"reply":"Seri."}`;
     const told = '{"reply":"Seri, Amma ku solla ungaluku nyabagam paduthuren."}';

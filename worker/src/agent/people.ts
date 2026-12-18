@@ -36,6 +36,14 @@ export function findPerson(family: Person[], name: string, speaker: User): Perso
   );
 }
 
+/** Every way the speaker may write this person's name: "Hema", "Amma", "mom", "அம்மா". */
+export function namesFor(family: Person[], name: string, speaker: User): string[] {
+  const p = findPerson(family, name, speaker);
+  const names = [name.trim(), ...(p && p.id !== speaker.id ? [...p.called, p.name] : [])];
+  const same = new Set(names.map(sameName));
+  return [...new Set([...names, ...same, ...Object.keys(SAME).filter((k) => same.has(SAME[k]))])];
+}
+
 /** For the prompt: "Pavan, Hema (Pavan calls them Amma)". */
 export function describeFamily(family: Person[], speaker: User): string {
   return family

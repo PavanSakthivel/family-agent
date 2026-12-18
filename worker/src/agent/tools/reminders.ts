@@ -1,6 +1,6 @@
 import { ampmUnclear } from "../../util/ampm";
 import { istToUnix, unixToIst } from "../../util/time";
-import { findPerson, loadFamily, namedInMessage, type Person } from "../people";
+import { findPerson, loadFamily, namedInMessage, namesFor, type Person } from "../people";
 import { type Tool, type ToolContext, fail, int, str } from "./types";
 
 const SELF_WORDS = new Set(["me", "myself", "i", "self", "நான்", "எனக்கு", "என்னை", "எனக்கே", "enaku", "enakku", "naan", "ennai"]);
@@ -76,13 +76,15 @@ export const addReminder: Tool = {
     let text = str(args.text);
     if (!text) return fail("text is required");
     const who = Array.isArray(args.for) && args.for.length === 1 ? args.for[0] : args.for;
-    const contact = typeof who === "string" && isOneToContact(ctx.message, who) ? who.trim() : null;
-    if (contact && !text.toLowerCase().includes(contact.toLowerCase())) text = `${contact} ku ${text}`;
+    const family = await loadFamily(ctx.db);
+    // The message says "amma" while the model may answer "Hema", so look for every name of theirs.
+    const names = typeof who === "string" ? namesFor(family, who, ctx.user) : [];
+    const contact = names.find((n) => isOneToContact(ctx.message, n)) ?? null;
+    if (contact && !names.some((n) => text!.toLowerCase().includes(n.toLowerCase()))) text = `${contact} ku ${text}`;
     const dueAt = istToUnix(String(args.due_ist ?? ""));
     if (dueAt === null) return fail('due_ist must be "YYYY-MM-DD HH:MM" in IST');
     if (dueAt <= ctx.now) return fail(`that time (${unixToIst(dueAt)} IST) has already passed`);
 
-    const family = await loadFamily(ctx.db);
     const found = resolveRecipients(ctx, family, contact ? "me" : args.for);
     if (typeof found === "string") return fail(`"for" can't be ${found}; use "me", a name or a list of names`);
     const { people, unknown } = found;
