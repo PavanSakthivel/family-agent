@@ -29,8 +29,8 @@ What works now:
 
 Providers are tried in this order:
 
-1. Gemini (`gemini-3.5-flash-lite`)
-2. Groq (`openai/gpt-oss-120b`)
+1. Groq (`openai/gpt-oss-120b`): fastest, but its free tier allows about 4 LLM calls a minute and 100 a day for this app
+2. Gemini (`gemini-3.5-flash-lite`)
 3. OpenRouter (`google/gemma-4-31b-it:free`, `:free` models only)
 4. Workers AI (`@cf/google/gemma-4-26b-a4b-it`, free daily neurons, no key needed)
 

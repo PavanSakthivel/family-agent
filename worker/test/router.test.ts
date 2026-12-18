@@ -174,3 +174,11 @@ describe("providersFromEnv", () => {
     expect(providers.map((p) => p.name)).toEqual(["groq", "workers-ai"]);
   });
 });
+
+it("tries Groq first, then Gemini, OpenRouter and Workers AI", () => {
+  const env = {
+    GEMINI_API_KEY: "a", GROQ_API_KEY: "b", OPENROUTER_API_KEY: "c", AI: {},
+    GEMINI_MODEL: "m", GROQ_MODEL: "m", OPENROUTER_MODEL: "m", WORKERS_AI_MODEL: "m",
+  } as unknown as Env;
+  expect(providersFromEnv(env).map((p) => p.name)).toEqual(["groq", "gemini", "openrouter", "workers-ai"]);
+});

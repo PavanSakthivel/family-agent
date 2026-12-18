@@ -68,22 +68,12 @@ export function workersAI(ai: Ai, model: string): Provider {
   };
 }
 
-/** Builds the failover order from whichever keys are set. A missing key skips that provider. */
+/**
+ * Groq goes first because it answers in about a second; Gemini takes over when Groq's free limit is hit.
+ * Builds the failover order from whichever keys are set. A missing key skips that provider.
+ */
 export function providersFromEnv(env: Env, fetchFn?: FetchFn): Provider[] {
   const list: Provider[] = [];
-  const geminiKey = env.GEMINI_API_KEY?.trim();
-  const geminiModel = env.GEMINI_MODEL?.trim();
-  if (geminiKey && geminiModel) {
-    list.push(
-      openAICompatible({
-        name: "gemini",
-        url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
-        apiKey: geminiKey,
-        model: geminiModel,
-        fetchFn,
-      }),
-    );
-  }
   const groqKey = env.GROQ_API_KEY?.trim();
   const groqModel = env.GROQ_MODEL?.trim();
   if (groqKey && groqModel) {
@@ -93,6 +83,19 @@ export function providersFromEnv(env: Env, fetchFn?: FetchFn): Provider[] {
         url: "https://api.groq.com/openai/v1/chat/completions",
         apiKey: groqKey,
         model: groqModel,
+        fetchFn,
+      }),
+    );
+  }
+  const geminiKey = env.GEMINI_API_KEY?.trim();
+  const geminiModel = env.GEMINI_MODEL?.trim();
+  if (geminiKey && geminiModel) {
+    list.push(
+      openAICompatible({
+        name: "gemini",
+        url: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+        apiKey: geminiKey,
+        model: geminiModel,
         fetchFn,
       }),
     );
