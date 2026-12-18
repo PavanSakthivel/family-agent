@@ -5,6 +5,7 @@ import { confirm, type Lang } from "./confirm";
 import { historyToMessages, loadHistory, saveMessage } from "./history";
 import { isTamil, prefilter } from "./prefilter";
 import { languageRule, systemPrompt } from "./prompts";
+import { isTanglish } from "./tanglish";
 import { getTool, runTool, type ToolResult } from "./tools";
 
 /** LLM calls per chat message: act, read results, reply. Keeps one message from burning the quota. */
@@ -93,7 +94,7 @@ function readObject(o: Record<string, unknown>): { calls: ToolCall[]; reply: str
 }
 
 export function replyLanguage(message: string): Lang {
-  return isTamil(message) ? "ta" : "en";
+  return isTamil(message) ? "ta" : isTanglish(message) ? "tanglish" : "en";
 }
 
 export async function runAgent(opts: {
@@ -216,7 +217,9 @@ export async function runAgent(opts: {
       ? actions.map((a) => confirm(a.name, a.result, lang)).join("\n")
       : lang === "ta"
         ? "மன்னிக்கவும், புரியவில்லை. மீண்டும் சொல்லுங்கள்."
-        : "Sorry, I didn't catch that. Could you say it again?";
+        : lang === "tanglish"
+          ? "Sorry, puriyala. Innoru thadava sollunga."
+          : "Sorry, I didn't catch that. Could you say it again?";
   }
   return finish(reply, provider, failedProviders, actions);
 }

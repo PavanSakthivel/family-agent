@@ -1,8 +1,11 @@
 import { istDay, istMonthRange, istToUnix } from "../../util/time";
 import { type Tool, fail, str } from "./types";
 
-/** True when this word has a fixed English category (used by the prefilter for Tamil words). */
-export const isKnownCategory = (word: string): boolean => Object.hasOwn(CATEGORY_ALIASES, word.toLowerCase());
+/** True when this word has a fixed English category (used by the prefilter for Tamil and Tanglish words). */
+export const isKnownCategory = (word: string): boolean => {
+  const w = word.toLowerCase();
+  return Object.hasOwn(CATEGORY_ALIASES, w) || Object.values(CATEGORY_ALIASES).includes(w);
+};
 
 /** Tamil and common words to one English category, so monthly totals group together. */
 const CATEGORY_ALIASES: Record<string, string> = {
@@ -30,6 +33,24 @@ const CATEGORY_ALIASES: Record<string, string> = {
   ஆட்டோ: "transport",
   auto: "transport",
   bus: "transport",
+  // Tanglish
+  kaikari: "vegetables",
+  kaaikari: "vegetables",
+  kaigari: "vegetables",
+  kaikarigal: "vegetables",
+  maligai: "groceries",
+  paal: "milk",
+  marundhu: "medicine",
+  marunthu: "medicine",
+  current: "electricity",
+  "current bill": "electricity",
+  pazham: "fruits",
+  palam: "fruits",
+  vaadagai: "rent",
+  vadagai: "rent",
+  saapadu: "food",
+  sapadu: "food",
+  saappadu: "food",
 };
 
 export function normalizeCategory(v: unknown): string | null {

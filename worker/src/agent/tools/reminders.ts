@@ -7,8 +7,8 @@ interface Person {
   name: string;
 }
 
-const SELF_WORDS = new Set(["me", "myself", "i", "self", "நான்", "எனக்கு", "என்னை", "எனக்கே"]);
-const EVERYONE_WORDS = new Set(["everyone", "everybody", "all", "family", "எல்லாருக்கும்", "எல்லோருக்கும்", "அனைவருக்கும்"]);
+const SELF_WORDS = new Set(["me", "myself", "i", "self", "நான்", "எனக்கு", "என்னை", "எனக்கே", "enaku", "enakku", "naan", "ennai"]);
+const EVERYONE_WORDS = new Set(["everyone", "everybody", "all", "family", "எல்லாருக்கும்", "எல்லோருக்கும்", "அனைவருக்கும்", "ellarukum", "ellarukkum", "ellorukkum", "ellarum"]);
 const UNITS = new Set(["day", "week", "month", "year"]);
 
 /**

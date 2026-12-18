@@ -1,5 +1,5 @@
 import { authenticate } from "./auth";
-import { runAgent } from "./agent/agent";
+import { replyLanguage, runAgent } from "./agent/agent";
 import type { Env } from "./env";
 import { providersFromEnv } from "./llm/providers";
 import { AllProvidersFailed } from "./llm/router";
@@ -101,7 +101,9 @@ export default {
         if (err instanceof AllProvidersFailed) {
           console.error(err.message);
           const reply =
-            user.lang === "ta"
+            replyLanguage(message) === "tanglish"
+              ? "Sorry, ippo badhil solla mudiyala. Konja neram kazhichu try pannunga."
+              : user.lang === "ta"
               ? "மன்னிக்கவும், இப்போது பதில் சொல்ல முடியவில்லை. சிறிது நேரம் கழித்து முயற்சிக்கவும்."
               : "Sorry, I can't answer right now. Please try again in a little while.";
           return json(

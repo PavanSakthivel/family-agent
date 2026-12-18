@@ -1,7 +1,8 @@
+import { isTanglish, tanglishPrefilter } from "./tanglish";
 import { isKnownCategory } from "./tools/expenses";
 
 /**
- * Regex fast paths for the most common short commands, in English and Tamil.
+ * Regex fast paths for the most common short commands, in English and Tamil (Tanglish is in tanglish.ts).
  * A hit runs one tool with no LLM call, which saves the free daily quota.
  * Anything unusual returns null and goes to the LLM, so these stay strict.
  */
@@ -103,6 +104,7 @@ const EN_TICK = new RegExp(`^(?:tick(?:\\s+off)?|cross\\s+off|bought|got)\\s+(.+
 export function prefilter(message: string): PrefilterHit | null {
   const m = message.trim().replace(/\s+/g, " ");
   if (m.length > 200) return null;
+  if (isTanglish(m)) return tanglishPrefilter(m);
   let r: RegExpExecArray | null;
 
   // ---- expenses: "spent 450 on vegetables", "காய்கறிக்கு 450 ரூபாய் செலவு"

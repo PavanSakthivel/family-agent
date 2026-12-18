@@ -10,6 +10,9 @@ const LIST_ALIASES: Record<string, ListName> = {
   மளிகை: "groceries",
   "மளிகை சாமான்": "groceries",
   சாமான்: "groceries",
+  maligai: "groceries",
+  "veetu velai": "chores",
+  "veettu velai": "chores",
   chore: "chores",
   chores: "chores",
   tasks: "chores",
@@ -118,6 +121,8 @@ export const tickItem: Tool = {
       ticked: ticked.map((r) => r.text),
       not_found: notFound,
       ambiguous,
+      // Same thing, other spelling: "paal" when the list says "milk". The model can match it and tick again.
+      ...(notFound.length ? { still_on_list: open.filter((r) => !ticked.includes(r)).map((r) => r.text) } : {}),
       ...(notFound.length || ambiguous.length ? { needs_followup: true } : {}),
     };
   },
