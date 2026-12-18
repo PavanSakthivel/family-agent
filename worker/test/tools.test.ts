@@ -187,6 +187,12 @@ describe("lists", () => {
     expect(((await runTool("show_list", { list: "grocery" }, pavan)) as any).items).toEqual(["eggs", "bread"]);
   });
 
+  it("treats egg and eggs as the same item, but not apple and pineapple", async () => {
+    await runTool("add_item", { items: ["eggs", "pineapple"] }, pavan);
+    const r = (await runTool("add_item", { items: ["egg", "apple", "apples", "egg tray"] }, pavan)) as any;
+    expect(r).toMatchObject({ added: ["apple", "egg tray"], already_on_list: ["egg"] });
+  });
+
   it("asks which one when a partial name matches several items", async () => {
     await runTool("add_item", { items: ["toor dal", "moong dal"] }, pavan);
     const r = (await runTool("tick_item", { items: ["dal"] }, pavan)) as any;

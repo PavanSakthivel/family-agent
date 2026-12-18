@@ -40,6 +40,13 @@ function containsWords(text: string, wanted: string): boolean {
 
 const badList = (v: unknown) => fail(`unknown list "${String(v)}"; lists are ${LISTS.join(", ")}`);
 
+/** The same thing to buy, ignoring case and a simple plural: "egg" and "Eggs". */
+function sameItem(a: string, b: string): boolean {
+  const x = a.toLowerCase().split(/\s+/);
+  const y = b.toLowerCase().split(/\s+/);
+  return x.length === y.length && x.every((w, i) => sameWord(w, y[i]));
+}
+
 interface ItemRow {
   id: number;
   text: string;
@@ -61,11 +68,12 @@ export const addItem: Tool = {
     const list = normalizeList(args.list);
     if (!list) return badList(args.list);
     const asked = strList(args.items ?? args.item);
-    const items = asked.filter((x, i) => asked.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
+    const items = asked.filter((x, i) => asked.findIndex((y) => sameItem(x, y)) === i);
     if (items.length === 0) return fail("items is required");
-    const existing = new Set((await openItems(ctx, list)).map((r) => r.text.toLowerCase()));
-    const fresh = items.filter((i) => !existing.has(i.toLowerCase()));
-    const already = items.filter((i) => existing.has(i.toLowerCase()));
+    const open = await openItems(ctx, list);
+    const onList = (item: string) => open.some((r) => sameItem(r.text, item));
+    const fresh = items.filter((i) => !onList(i));
+    const already = items.filter(onList);
     const ids: number[] = [];
     if (fresh.length) {
       const res = await ctx.db.batch<{ id: number }>(
