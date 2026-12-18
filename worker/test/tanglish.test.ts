@@ -111,10 +111,14 @@ describe("M2 done check: Tanglish", () => {
     expect(said.reply).toBe("Seri, ungaluku remind pannuren.");
     await chat("ammaku phone pannanum, naalaiku 4 pm ku remind pannu", [scripted([call("amma ku phone"), me])]);
     await chat("amma ku naalaiku 4 pm ku marundhu saapida remind pannu", [scripted([call("marundhu saapida")])]);
+    await chat("amma ku naalaiku 4 pm ku call panna remind pannu", [scripted([call("call panna"), me])]);
+    await chat("amma ku naalaiku kaalaila 4 maniku doctor ku call panna remind pannu", [scripted([call("doctor ku call panna")])]);
     expect(t.rows("SELECT u.name, r.text FROM reminders r JOIN users u ON u.id = r.recipient_id ORDER BY r.id")).toEqual([
       { name: "Pavan", text: "Amma ku call panna" },
       { name: "Pavan", text: "amma ku phone" },
       { name: "Amma", text: "marundhu saapida" },
+      { name: "Pavan", text: "Amma ku call panna" },
+      { name: "Amma", text: "doctor ku call panna" },
     ]);
   });
 

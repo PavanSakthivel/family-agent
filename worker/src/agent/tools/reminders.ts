@@ -40,13 +40,18 @@ export async function resolveRecipients(ctx: ToolContext, who: unknown): Promise
   return row ? [row] : String(who);
 }
 
+// Words that may sit between the name and "call panna": "amma ku naalaiku 6 pm ku call panna". Only times, because
+// another person there ("amma ku doctor ku call panna") makes it a reminder for Amma again.
+const TIME_WORD =
+  "(?:naa?lai\\w*|naa?lann?ik\\w*|inn?ai?k\\w*|tomorrow|today|tonight|(?:sun|mon|tues|wednes|thurs|fri|satur)day|\\d[\\d:.]*(?:[ap]m)?|[ap]\\.?m\\.?|mani\\w*|k?ku|kaa?lai\\w*|madh?i?ya\\w*|saa?ya\\w*|raa?thiri\\w*|night\\w*|morning|evening|oru)";
+
 /**
  * "amma ku call panna remind pannu" means "remind me to call Amma", but models often read it as a reminder
  * for Amma ("-ku" is also how you say who it is for). True when the message has that name as the one to contact.
  */
 export function isOneToContact(message: string | undefined, name: string): boolean {
   const n = name.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return !!n && new RegExp(`\\b${n}\\s*(?:u?k?ku)?\\s+(?:oru\\s+)?(?:call|phone|message|msg)\\s+pann(?:a|anum)\\b`, "i").test(message ?? "");
+  return !!n && new RegExp(`\\b${n}\\s*(?:u?k?ku)?\\s+(?:${TIME_WORD}\\s+)*(?:call|phone|message|msg)\\s+pann(?:a|anum)\\b`, "i").test(message ?? "");
 }
 
 async function familyNames(ctx: ToolContext): Promise<string[]> {
