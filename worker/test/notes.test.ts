@@ -32,6 +32,9 @@ describe("facts to remember", () => {
     const save = '{"calls":[{"name":"remember","args":{"text":"car key drawer la iruku"}}],"reply":"Seri, nyabagam vechukaren."}';
     expect((await chat(pavan, "car key drawer la iruku, nyabagam vechuko", [scripted([save])])).reply).toBe("Seri, nyabagam vechukaren.");
     expect(t.rows("SELECT user_id, text, shared FROM notes")).toEqual([{ user_id: 1, text: "car key drawer la iruku", shared: 0 }]);
+    const llm = scripted(['{"reply":"hi"}']);
+    await chat(pavan, "hello", [llm]);
+    expect(llm.calls[0][0].content).toContain("nobody gets a message");
     expect(await mind(pavan, "car key enga?")).toBe("- Facts they told you: [note 1] car key drawer la iruku (since 2026-12-17)");
   });
 
@@ -44,6 +47,12 @@ describe("facts to remember", () => {
     expect((await tool(hema, "remember", { text: "x", replaces: 1 })).ok).toBe(false);
     // Saving the same words as someone's private fact must not reveal or touch it.
     expect(await tool(hema, "remember", { text: "Hema's birthday gift is in the cupboard" })).toMatchObject({ ok: true, id: 3 });
+  });
+
+  it("never claims the family was told when a fact is only shared", async () => {
+    const save = '{"calls":[{"name":"remember","args":{"text":"gas number 044223344","shared":true}}],"reply":"Done, I let everyone know!"}';
+    expect((await chat(pavan, "remember the gas number is 044223344, tell the family too", [scripted([save])])).reply).toBe("Noted. Anyone at home can ask me for it.");
+    expect((await chat(pavan, "gas number 044223344, ellarukum theriyattum, note pannu", [scripted([save])])).reply).toBe("Seri, note panniten. Veetla yaar kettalum solren.");
   });
 
   it("changes a fact in place, keeps it shared, and doesn't save the same fact twice", async () => {

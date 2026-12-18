@@ -281,7 +281,9 @@ export async function runAgent(opts: {
     const noReminders =
       lang === "tanglish" && actions.length === 1 && only?.name === "list_reminders" && only.result.ok &&
       Array.isArray(only.result.reminders) && only.result.reminders.length === 0;
-    if (ownWording || noReminders) {
+    // Models say "I've let everyone know" after sharing a fact, but nobody gets a message.
+    const sharedFact = actions.length === 1 && only?.name === "remember" && only.result.ok && only.result.shared === true;
+    if (ownWording || noReminders || sharedFact) {
       reply = roundActions.map((a) => confirm(a.name, a.result, lang)).join("\n");
       spoken = spokenConfirm(roundActions);
       break;

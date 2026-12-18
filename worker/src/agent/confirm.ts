@@ -81,6 +81,9 @@ export function confirm(tool: string, r: ToolResult, lang: Lang): string {
       return [say(`Spent in ${x.month}: ${total}`, `${x.month} மொத்த செலவு: ${total}`, `${x.month} motha selavu: ${total}`), ...lines].join("\n");
     }
     case "remember":
+      if (x.shared) {
+        return say("Noted. Anyone at home can ask me for it.", "சரி, குறிச்சுக்கிட்டேன். வீட்ல யார் கேட்டாலும் சொல்றேன்.", "Seri, note panniten. Veetla yaar kettalum solren.");
+      }
       return say(`Okay, I'll remember: ${x.text}.`, `சரி, ஞாபகம் வெச்சுக்கிறேன்: ${x.text}.`, `Seri, nyabagam vechukaren: ${x.text}.`);
     case "recall": {
       const facts = x.facts as { text: string }[];
