@@ -176,6 +176,7 @@ export const addReminder: Tool = {
       ...(tellText
         ? { no_login_yet: unknown, note: `${unknown.join(" and ")} can't get notifications yet, so the person writing will be reminded, to pass it on. Say that naturally in a few words; don't ask who it is.` }
         : {}),
+      ...(contact ? { note: `the person writing gets this reminder, and ${contact} gets nothing. Say you will remind them ("ungaluku", "you") to contact ${contact}.` } : {}),
       due_ist: unixToIst(dueAt),
       repeat: repeat ? { unit: repeat.unit, every: repeat.every } : null,
     };

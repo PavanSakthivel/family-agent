@@ -178,6 +178,13 @@ describe("M2 done check: Tanglish", () => {
     expect(isOneToContact("ammavuku naalaiku 4 pm ku call panna remind pannu", "Amma")).toBe(true);
   });
 
+  it("tells the model that the writer, not Amma, gets the reminder to call Amma", async () => {
+    const call = '{"calls":[{"name":"add_reminder","args":{"text":"call panna","due_ist":"2026-12-18 16:00","for":"Amma"}}],"reply":"Amma ku nyabagam paduthuren."}';
+    const llm = scripted([call, '{"reply":"Seri, Amma ku call panna ungaluku nyabagam paduthuren."}']);
+    expect((await chat("naalaiku 4 pm ku amma ku call panna remind pannu", [llm])).reply).toContain("ungaluku");
+    expect(llm.calls[1].at(-1)?.content).toContain("the person writing gets this reminder, and Amma gets nothing");
+  });
+
   it("never loses Amma from a reminder, whether or not they have a login", async () => {
     const call = (text: string, who = "me") => `{"calls":[{"name":"add_reminder","args":{"text":"${text}","due_ist":"2026-12-18 21:00","for":"${who}"}}],"reply":"Seri."}`;
     const told = '{"reply":"Seri, Amma ku solla ungaluku nyabagam paduthuren."}';
