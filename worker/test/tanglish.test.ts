@@ -141,9 +141,28 @@ describe("voice replies", () => {
   });
 
   it("speaks quick commands and failed-LLM confirmations in Tamil script too", async () => {
-    expect((await say("milk add pannu").res).speech).toEqual({ text: "மளிகை லிஸ்ட்-ல் சேர்த்தேன்: milk.", lang: "ta-IN" });
+    expect((await say("milk add pannu").res).speech).toEqual({ text: "மளிகை லிஸ்ட்-ல் சேர்த்தேன்: மில்க்.", lang: "ta-IN" });
     const { res } = say("enna vaanganum", ['{"calls":[{"name":"show_list","args":{}}]}', new Error("429")]);
     expect((await res).speech?.text).toContain("மளிகை லிஸ்ட்");
+  });
+
+  it("says known items and categories in Tamil script, and shows them as typed", async () => {
+    expect(await say("paal um vengayam um add pannu").res).toMatchObject({
+      provider: "prefilter",
+      reply: "Groceries list la add panniten: paal, vengayam.",
+      speech: { text: "மளிகை லிஸ்ட்-ல் சேர்த்தேன்: பால், வெங்காயம்." },
+    });
+    expect((await say("kaikari ku 450 selavu").res).speech?.text).toContain("(காய்கறி)");
+    expect(t.rows("SELECT text FROM list_items ORDER BY id")).toEqual([{ text: "paal" }, { text: "vengayam" }]);
+  });
+
+  it("lets the LLM handle a voice message with an item it can't say, but not a typed one", async () => {
+    const add = '{"calls":[{"name":"add_item","args":{"items":["murungakkai"]}}],"reply":"Add panniten.","speech":"முருங்கைக்காய் சேர்த்துட்டேன்."}';
+    expect(await say("murungakkai add pannu", [add]).res).toMatchObject({ provider: "fake", speech: { text: "முருங்கைக்காய் சேர்த்துட்டேன்." } });
+    expect((await say("avarakkai add pannu", [], "pwa").res).provider).toBe("prefilter");
+    const list = '{"reply":"Murungakkai, avarakkai.","speech":"முருங்கைக்காய், அவரைக்காய்."}';
+    expect((await say("grocery list kaattu", [list]).res).speech?.text).toBe("முருங்கைக்காய், அவரைக்காய்.");
+    expect(t.rows("SELECT COUNT(*) AS n FROM list_items")).toEqual([{ n: 2 }]);
   });
 
   it("uses an English voice for English, and a Tamil voice if the model forgets speech", async () => {

@@ -6,6 +6,7 @@ import { historyToMessages, loadHistory, saveMessage } from "./history";
 import { isTamil, prefilter } from "./prefilter";
 import { languageRule, systemPrompt } from "./prompts";
 import { type Speech, speechFor } from "./speech";
+import { speakable, spokenWord } from "./spoken-words";
 import { isTanglish } from "./tanglish";
 import { getTool, runTool, type ToolResult } from "./tools";
 
@@ -101,6 +102,16 @@ function readObject(o: Record<string, unknown>): { calls: ToolCall[]; reply: str
   return { calls, reply, ...speech };
 }
 
+/** The result with item names and the category in Tamil script, for speech. Reminder texts are left alone. */
+function spokenResult(a: Action): ToolResult {
+  if (!a.result.ok) return a.result;
+  const out: Record<string, unknown> & { ok: true } = { ...a.result };
+  for (const key of ["added", "already_on_list", "ticked", "not_found", "items", "category"]) {
+    if (key in out) out[key] = speakable(out[key]);
+  }
+  return out;
+}
+
 export function replyLanguage(message: string): Lang {
   return isTamil(message) ? "ta" : isTanglish(message) ? "tanglish" : "en";
 }
@@ -140,15 +151,18 @@ export async function runAgent(opts: {
   };
   /** The Tamil-script version of confirmations we wrote ourselves in Tanglish. */
   const spokenConfirm = (done: Action[]) =>
-    lang === "tanglish" ? done.map((a) => confirm(a.name, a.result, "ta")).join("\n") : null;
+    lang === "tanglish" ? done.map((a) => confirm(a.name, spokenResult(a), "ta")).join("\n") : null;
 
   // ---- fast path: no LLM
   const hit = prefilter(message);
-  if (hit) {
+  // For a spoken Tanglish reply we must know how to say every item; if not, the LLM writes the spoken version.
+  const canSay = (items: unknown) => !voice || lang !== "tanglish" || !Array.isArray(items) || items.every((i) => spokenWord(String(i)) !== null);
+  if (hit && canSay(hit.args.items)) {
     const result = await runTool(hit.tool, hit.args, ctx);
     // "bought a new car" also looks like a tick. If nothing on the list matched, nothing changed: let the LLM read it.
     const missedTick = hit.tool === "tick_item" && result.ok && !(result.ticked as string[]).length && !(result.ambiguous as unknown[]).length;
-    if (!missedTick) {
+    const unsayableList = hit.tool === "show_list" && result.ok && !canSay(result.items);
+    if (!missedTick && !unsayableList) {
       const actions: Action[] = [{ name: hit.tool, args: hit.args, result }];
       toolLogs.push({ actions, provider: "prefilter" });
       return finish(confirm(hit.tool, result, lang), "prefilter", [], actions, spokenConfirm(actions));
