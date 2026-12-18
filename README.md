@@ -8,7 +8,7 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 | --- | --- |
 | M0 Accounts and skeleton | Done and live on Cloudflare's free tier (Dec 17, 2026) |
 | M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
-| M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 151 unit tests pass. |
+| M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 152 unit tests pass. |
 | M3 to M7 | Not started |
 
 The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
@@ -112,11 +112,24 @@ cp .dev.vars.example .dev.vars   # add keys for local testing
 npm run db:migrate:local
 npm run user:add -- "Pavan" en   # local token
 npm run dev                      # http://localhost:8787
-npm test                         # 151 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
+npm test                         # 152 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
 npm run typecheck
 ```
 
 `wrangler dev` needs `wrangler login` for the Workers AI binding, because Workers AI always runs on Cloudflare.
+
+## Feature branches and the test app
+
+Each feature gets its own branch (`m3-reminder-delivery`, `m4-pwa`, `m5-voice-shortcuts`, `m6-document-qa`, `m7-hardening`). It is tested on a separate copy of the app, `family-agent-test`, which has its own database, and merged to `main` only when everything works. Then `main` is deployed to the live app.
+
+```bash
+cd worker
+npm run db:migrate:test                    # only when the branch adds a migration
+npm run deploy:test                        # https://family-agent-test.<you>.workers.dev
+npm run user:add -- "Pavan" en --test      # a login for the test app
+```
+
+Its keys are set once with `npx wrangler secret put <NAME> --env test`. Both apps share the same free LLM limits.
 
 ## Settings you can change without code
 

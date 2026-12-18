@@ -14,6 +14,16 @@ describe("wrangler.jsonc", () => {
     expect(config.vars.DAILY_LIMIT).toBe("50");
   });
 
+  it("keeps the test app on its own database, with the same settings as the live app", () => {
+    const test = config.env.test;
+    expect(test.name).toBe("family-agent-test");
+    expect(test.name).not.toBe(config.name);
+    expect(test.d1_databases[0].database_id).not.toBe(config.d1_databases[0].database_id);
+    expect(test.d1_databases[0].binding).toBe("DB");
+    expect(test.vars).toEqual(config.vars);
+    expect(test.ai).toEqual(config.ai);
+  });
+
   it("binds Workers AI and sets its model, so the 4th fallback is always available", () => {
     expect(config.ai?.binding).toBe("AI");
     expect(config.vars.WORKERS_AI_MODEL).toBeTruthy();

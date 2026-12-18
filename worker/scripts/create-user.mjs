@@ -1,25 +1,26 @@
 #!/usr/bin/env node
 // Creates a family member and prints their login token ONCE. Only the SHA-256 hash is stored.
-// Usage: npm run user:add -- "Amma" ta --remote     (lang: en | ta; --local is the default)
+// Usage: npm run user:add -- "Amma" ta --remote     (lang: en | ta; --local is the default, --test is the test app)
 import { createHash, randomBytes } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const ALLOWED_FLAGS = new Set(["--local", "--remote"]);
+const ALLOWED_FLAGS = new Set(["--local", "--remote", "--test"]);
 const args = process.argv.slice(2);
 const flags = args.filter((a) => a.startsWith("--"));
 const unknownFlags = flags.filter((f) => !ALLOWED_FLAGS.has(f));
 if (unknownFlags.length > 0) {
   console.error(`Unknown option(s): ${unknownFlags.join(", ")}`);
-  console.error('Usage: npm run user:add -- "<Name>" [en|ta] [--local|--remote]');
+  console.error('Usage: npm run user:add -- "<Name>" [en|ta] [--local|--remote|--test]');
   process.exit(1);
 }
 
+const test = flags.includes("--test");
 const remote = flags.includes("--remote");
-if (remote && flags.includes("--local")) {
-  console.error("Cannot pass both --local and --remote.");
+if (new Set(flags).size > 1) {
+  console.error("Pass only one of --local, --remote and --test.");
   process.exit(1);
 }
 
@@ -28,7 +29,7 @@ const name = positional[0]?.trim();
 const lang = positional[1] ?? "en";
 
 if (!name || positional.length > 2 || !["en", "ta"].includes(lang)) {
-  console.error('Usage: npm run user:add -- "<Name>" [en|ta] [--local|--remote]');
+  console.error('Usage: npm run user:add -- "<Name>" [en|ta] [--local|--remote|--test]');
   process.exit(1);
 }
 
@@ -48,7 +49,14 @@ const sql = `INSERT INTO users (name, token_hash, lang, created_at) VALUES ('${s
 try {
   execFileSync(
     process.execPath,
-    [wranglerBin, "d1", "execute", "family-agent-db", remote ? "--remote" : "--local", "--command", sql],
+    [
+      wranglerBin,
+      "d1",
+      "execute",
+      ...(test ? ["family-agent-test-db", "--env", "test", "--remote"] : ["family-agent-db", remote ? "--remote" : "--local"]),
+      "--command",
+      sql,
+    ],
     { cwd: workerDir, stdio: ["ignore", "pipe", "inherit"] },
   );
 } catch (err) {
@@ -58,5 +66,5 @@ try {
   process.exit(1);
 }
 
-console.log(`\nCreated ${name} (${lang}, ${remote ? "remote" : "local"} database).`);
+console.log(`\nCreated ${name} (${lang}, ${test ? "test" : remote ? "remote" : "local"} database).`);
 console.log(`Token (shown once, store it in a password manager):\n\n  ${token}\n`);

@@ -24,5 +24,29 @@
     "GROQ_MODEL": "openai/gpt-oss-120b",
     "OPENROUTER_MODEL": "google/gemma-4-31b-it:free",
     "WORKERS_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it"
+  },
+  "env": {
+    // A separate copy for testing feature branches: npm run deploy:test
+    // Environments don't inherit bindings or vars, so they are repeated here (config.test.ts keeps them in step).
+    "test": {
+      "name": "family-agent-test",
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "family-agent-test-db",
+          "database_id": "8cef3f2b-9d21-4b77-b899-57f5630e6b24",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "ai": { "binding": "AI" },
+      "vars": {
+        "ALLOWED_ORIGIN": "https://family-agent.pages.dev",
+        "DAILY_LIMIT": "50",
+        "GEMINI_MODEL": "gemini-3.5-flash-lite",
+        "GROQ_MODEL": "openai/gpt-oss-120b",
+        "OPENROUTER_MODEL": "google/gemma-4-31b-it:free",
+        "WORKERS_AI_MODEL": "@cf/google/gemma-4-26b-a4b-it"
+      }
+    }
   }
 }
