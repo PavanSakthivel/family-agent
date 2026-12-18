@@ -182,6 +182,8 @@ export async function runAgent(opts: {
   let reply: string | null = null;
   let spoken: string | null = null;
   let provider: string | null = null;
+  let plainText: string | null = null; // an answer that wasn't JSON, kept in case asking again doesn't help
+  let askedAgain = false;
 
   for (let round = 0; round < MAX_ROUNDS && reply === null; round++) {
     let text: string;
@@ -191,17 +193,30 @@ export async function runAgent(opts: {
       text = res.text;
       provider = res.provider;
     } catch (err) {
-      if (!(err instanceof AllProvidersFailed) || actions.length === 0) throw err;
-      // Something was already saved: say so plainly instead of failing the whole message.
+      if (!(err instanceof AllProvidersFailed) || (actions.length === 0 && !askedAgain)) throw err;
+      // Something was already saved or answered: use that instead of failing the whole message.
       failedProviders.push(...err.attempts.map((a) => a.provider));
-      provider = null;
+      if (actions.length > 0) provider = null;
+      else reply = plainText;
       break;
     }
 
     const parsed = parseAgentOutput(text);
     if (!parsed) {
-      // Plain text is a fine reply; broken JSON is not something to show a person.
-      reply = /^\s*(?:```|[{[])/.test(text) ? null : text;
+      // Not JSON: the model ignored the format, so it may be garbage or claim something it never did. Ask once more.
+      // If that fails too, plain text is a fine reply; broken JSON is not something to show a person.
+      const usable = /^\s*(?:```|[{[])/.test(text) ? null : text;
+      if (!askedAgain) {
+        askedAgain = true;
+        plainText = usable;
+        messages.push(
+          { role: "assistant", content: text },
+          { role: "user", content: 'That was not a JSON object, so nothing was done. Answer my last message again with exactly one JSON object: {"calls": [...], "reply": "..."}.' },
+        );
+        round--; // the failed answer doesn't use up a round
+        continue;
+      }
+      reply = usable ?? plainText;
       break;
     }
     if (parsed.calls.length === 0) {

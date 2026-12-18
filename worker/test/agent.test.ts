@@ -139,6 +139,23 @@ describe("agent loop", () => {
     });
   });
 
+  it("asks again when the answer is not JSON, instead of showing garbage", async () => {
+    const llm = scripted([
+      "\u5CA8thought",
+      '{"calls":[{"name":"add_item","args":{"items":["paal"]}}],"reply":"Added paal."}',
+    ]);
+    const res = await chat(pavan, "put paal there", [llm]);
+    expect(res.reply).toBe("Added paal.");
+    expect(llm.calls[1].at(-1)?.content).toContain("not a JSON object");
+    expect(t.rows("SELECT text FROM list_items")).toEqual([{ text: "paal" }]);
+  });
+
+  it("asks again only once, then accepts plain text", async () => {
+    const llm = scripted(["Hello there", "Hello again", "never used"]);
+    expect((await chat(pavan, "how are you", [llm])).reply).toBe("Hello again");
+    expect(llm.calls).toHaveLength(2);
+  });
+
   it("never shows broken JSON to the person", async () => {
     expect((await chat(pavan, "hello", [scripted(['{"calls":[{"name"'])])).reply).toContain("Sorry");
   });

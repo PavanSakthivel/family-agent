@@ -97,7 +97,7 @@ describe("worker fetch", () => {
       "fetch",
       vi.fn(async () => new Response("rate limited", { status: 429 })),
     );
-    const ai = { run: vi.fn(async () => ({ response: "Vanakkam!" })) } as unknown as Ai;
+    const ai = { run: vi.fn(async () => ({ response: `{"reply":"Vanakkam!"}` })) } as unknown as Ai;
     const res = await worker.fetch(
       new Request("https://worker.test/api/chat", {
         method: "POST",
