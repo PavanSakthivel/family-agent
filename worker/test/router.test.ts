@@ -63,6 +63,18 @@ describe("route", () => {
     expect(r.attempts[2].error).toMatch(/skipped/);
   });
 
+  it("waits up to 20 seconds for the last provider, but only 10 for the others", async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = (name: string): Provider => ({ name, complete: () => new Promise((r) => setTimeout(() => r(`hello from ${name}`), 15_000)) });
+      const result = route(msgs, [slow("gemini"), slow("workers-ai")]);
+      await vi.advanceTimersByTimeAsync(25_000);
+      expect(await result).toMatchObject({ provider: "workers-ai", attempts: [{ provider: "gemini", error: "timeout after 10000 ms" }] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("gives the last provider a full timeoutMs even when the budget is gone", async () => {
     // Answers after 30 ms: longer than the 40 ms budget leaves after gemini's 40 ms
     // timeout, but within its own 50 ms per-attempt timeout.

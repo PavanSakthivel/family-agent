@@ -23,15 +23,16 @@ export class AllProvidersFailed extends Error {
  *
  * `totalTimeoutMs` caps the time spent on every provider except the last one.
  * The last provider (Workers AI, the always-on fallback) always gets a full
- * `timeoutMs` try, so slow upstream providers can never starve it. Providers
+ * `lastTimeoutMs` try, which is longer because nothing is left after it, so slow upstream providers can never starve it. Providers
  * skipped because the budget ran out are recorded in `attempts`.
  */
 export async function route(
   messages: ChatMessage[],
   providers: Provider[],
-  opts: { timeoutMs?: number; totalTimeoutMs?: number } = {},
+  opts: { timeoutMs?: number; totalTimeoutMs?: number; lastTimeoutMs?: number } = {},
 ): Promise<RouteResult> {
   const timeoutMs = opts.timeoutMs ?? 10_000;
+  const lastTimeoutMs = opts.lastTimeoutMs ?? opts.timeoutMs ?? 20_000;
   const totalTimeoutMs = opts.totalTimeoutMs ?? Math.max(timeoutMs, 25_000);
   const deadline = Date.now() + totalTimeoutMs;
   const attempts: Attempt[] = [];
@@ -42,7 +43,7 @@ export async function route(
       attempts.push({ provider: p.name, error: "skipped: time budget used up" });
       continue;
     }
-    const attemptTimeoutMs = isLast ? timeoutMs : Math.min(timeoutMs, remainingMs);
+    const attemptTimeoutMs = isLast ? lastTimeoutMs : Math.min(timeoutMs, remainingMs);
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), attemptTimeoutMs);
     try {
