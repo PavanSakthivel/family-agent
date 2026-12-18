@@ -20,11 +20,16 @@ describe("wrangler.jsonc", () => {
     expect(test.name).not.toBe(config.name);
     expect(test.d1_databases[0].database_id).not.toBe(config.d1_databases[0].database_id);
     expect(test.d1_databases[0].binding).toBe("DB");
-    expect(test.vars).toEqual({ ...config.vars, PUSH_TEST_PAGE: "1" });
-    expect(config.vars.PUSH_TEST_PAGE).toBeUndefined();
+    expect(test.vars).toEqual(config.vars);
     expect(test.triggers).toEqual(config.triggers);
     expect(config.triggers.crons).toEqual(["* * * * *"]);
     expect(test.ai).toEqual(config.ai);
+  });
+
+  it("serves the app from the Worker's own address, so no other website may call the API", () => {
+    expect(config.assets.directory).toBe("../web");
+    expect(config.env.test.assets).toBeUndefined(); // inherited
+    expect(config.vars.ALLOWED_ORIGIN).toBe("");
   });
 
   it("binds Workers AI and sets its model, so the 4th fallback is always available", () => {

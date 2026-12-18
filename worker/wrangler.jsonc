@@ -4,6 +4,8 @@
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "observability": { "enabled": true },
+  // The app itself: the files in web/ are served from the same address as the API. env.test gets them too.
+  "assets": { "directory": "../web" },
   "d1_databases": [
     {
       "binding": "DB",
@@ -19,7 +21,7 @@
   "triggers": { "crons": ["* * * * *"] },
   // M6 adds: "vectorize": [{ "binding": "VEC", "index_name": "family-docs" }]
   "vars": {
-    "ALLOWED_ORIGIN": "https://family-agent.pages.dev",
+    "ALLOWED_ORIGIN": "",
     "DAILY_LIMIT": "50",
     "VAPID_SUBJECT": "https://github.com/PavanSakthivel/family-agent",
     "GEMINI_MODEL": "gemini-3.5-flash-lite",
@@ -43,10 +45,9 @@
       "ai": { "binding": "AI" },
       "triggers": { "crons": ["* * * * *"] },
       "vars": {
-        "ALLOWED_ORIGIN": "https://family-agent.pages.dev",
+        "ALLOWED_ORIGIN": "",
         "DAILY_LIMIT": "50",
         "VAPID_SUBJECT": "https://github.com/PavanSakthivel/family-agent",
-        "PUSH_TEST_PAGE": "1", // the test app only
         "GEMINI_MODEL": "gemini-3.5-flash-lite",
         "GROQ_MODEL": "openai/gpt-oss-120b",
         "OPENROUTER_MODEL": "google/gemma-4-31b-it:free",

@@ -211,16 +211,6 @@ describe("push routes and the minute job", () => {
     expect(await sorry("what is on for tomorrow")).toContain("I can't answer");
   });
 
-  it("serves the test page only on the test app", async () => {
-    const live = await makeEnv();
-    const test = { ...live, PUSH_TEST_PAGE: "1" };
-    for (const path of ["/push-test", "/push-test.js", "/push-test-sw.js", "/push-test.webmanifest"]) {
-      expect((await call(live, path)).status).toBe(404);
-      expect((await call(test, path)).status).toBe(200);
-    }
-    expect((await call(test, "/constructor")).status).toBe(404);
-  });
-
   it("sends a due reminder from the minute job, and waits when there is no key yet", async () => {
     const env = await makeEnv();
     const due = Math.floor(Date.now() / 1000) - 5;

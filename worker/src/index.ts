@@ -1,3 +1,4 @@
+import { appRoute, isAppPath } from "./api";
 import { authenticate } from "./auth";
 import { replyLanguage, runAgent } from "./agent/agent";
 import { speechFor } from "./agent/speech";
@@ -6,7 +7,6 @@ import type { Env } from "./env";
 import { providersFromEnv } from "./llm/providers";
 import { AllProvidersFailed } from "./llm/router";
 import { removeSubscription, saveSubscription } from "./push/subscriptions";
-import { testPage } from "./push/test-page";
 import { isPushEndpoint, isValidSubscription, parseVapidKey, sendPush, vapidPublicKey } from "./push/webpush";
 import { nowSeconds } from "./util/time";
 
@@ -56,11 +56,6 @@ export default {
       return new Response("ok", { headers: { "Content-Type": "text/plain", ...cors } });
     }
 
-    if (env.PUSH_TEST_PAGE === "1" && request.method === "GET") {
-      const page = testPage(url.pathname);
-      if (page) return page;
-    }
-
     // The public half of the push key, which a browser needs before it can sign up.
     if (url.pathname === "/api/push/key" && request.method === "GET") {
       const key = parseVapidKey(env.VAPID_KEY);
@@ -87,6 +82,24 @@ export default {
       if (!isValidSubscription(sub)) return json({ error: "not a valid push subscription" }, 400, cors);
       await saveSubscription(env.DB, user.id, sub, nowSeconds());
       return json({ ok: true }, 200, cors);
+    }
+
+    // The app's Lists and Reminders tabs, its chat history and its sign-in check.
+    if (isAppPath(url.pathname)) {
+      const user = await authenticate(request, env);
+      if (!user) return json({ error: "unauthorized" }, 401, cors);
+      let body: unknown = null;
+      if (request.method === "POST") {
+        const raw = await readBody(request, MAX_BODY_BYTES);
+        if (raw === null) return json({ error: `request body exceeds ${MAX_BODY_BYTES} bytes` }, 413, cors);
+        try {
+          body = JSON.parse(raw);
+        } catch {
+          // the route says what it needs
+        }
+      }
+      const result = await appRoute(request.method, url.pathname, body, user, env.DB, nowSeconds());
+      if (result) return json(result.body, result.status, { "Cache-Control": "no-store", ...cors });
     }
 
     if (url.pathname === "/api/chat" && request.method === "POST") {

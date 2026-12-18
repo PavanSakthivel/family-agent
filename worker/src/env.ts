@@ -1,6 +1,7 @@
 export interface Env {
   DB: D1Database;
   AI?: Ai;
+  /** Other websites that may call the API, separated by commas. The app itself is on the same address and needs none. */
   ALLOWED_ORIGIN: string;
   DAILY_LIMIT: string;
   GEMINI_API_KEY?: string;
@@ -10,8 +11,6 @@ export interface Env {
   VAPID_KEY?: string;
   /** Who push services can contact about our notifications: an https or mailto address. */
   VAPID_SUBJECT?: string;
-  /** "1" serves /push-test. Only on the test app. */
-  PUSH_TEST_PAGE?: string;
   GEMINI_MODEL: string;
   GROQ_MODEL: string;
   OPENROUTER_MODEL: string;

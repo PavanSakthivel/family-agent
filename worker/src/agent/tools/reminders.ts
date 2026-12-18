@@ -183,42 +183,51 @@ export const addReminder: Tool = {
   },
 };
 
+interface PendingReminder {
+  id: number;
+  text: string;
+  due_at: number;
+  created_by: number;
+  recipient_id: number;
+  for_name: string;
+  by_name: string;
+  repeat_unit: string | null;
+  repeat_every: number | null;
+}
+
+/** Reminders still to come for this person ("mine"), set by them, or both. Soonest first. */
+export async function pendingReminders(db: D1Database, userId: number, scope: string, limit: number): Promise<PendingReminder[]> {
+  const where =
+    scope === "set_by_me"
+      ? "r.created_by = ?1"
+      : scope === "both"
+        ? "(r.created_by = ?1 OR r.recipient_id = ?1)"
+        : "r.recipient_id = ?1";
+  const rows = await db
+    .prepare(
+      `SELECT r.id, r.text, r.due_at, r.created_by, r.recipient_id, rc.name AS for_name, cb.name AS by_name,
+              s.repeat_unit, s.repeat_every
+       FROM reminders r
+       JOIN users rc ON rc.id = r.recipient_id
+       JOIN users cb ON cb.id = r.created_by
+       LEFT JOIN reminder_series s ON s.id = r.series_id
+       WHERE r.status = 'pending' AND ${where}
+       ORDER BY r.due_at LIMIT ?2`,
+    )
+    .bind(userId, limit)
+    .all<PendingReminder>();
+  return rows.results;
+}
+
 export const listReminders: Tool = {
   name: "list_reminders",
   kind: "read",
   doc: 'list_reminders {"scope"?: "mine" (for me, default) | "set_by_me" | "both"}',
   async run(args, ctx) {
-    const scope = str(args.scope) ?? "mine";
-    const where =
-      scope === "set_by_me"
-        ? "r.created_by = ?1"
-        : scope === "both"
-          ? "(r.created_by = ?1 OR r.recipient_id = ?1)"
-          : "r.recipient_id = ?1";
-    const rows = await ctx.db
-      .prepare(
-        `SELECT r.id, r.text, r.due_at, rc.name AS for_name, cb.name AS by_name,
-                s.repeat_unit, s.repeat_every
-         FROM reminders r
-         JOIN users rc ON rc.id = r.recipient_id
-         JOIN users cb ON cb.id = r.created_by
-         LEFT JOIN reminder_series s ON s.id = r.series_id
-         WHERE r.status = 'pending' AND ${where}
-         ORDER BY r.due_at LIMIT 20`,
-      )
-      .bind(ctx.user.id)
-      .all<{
-        id: number;
-        text: string;
-        due_at: number;
-        for_name: string;
-        by_name: string;
-        repeat_unit: string | null;
-        repeat_every: number | null;
-      }>();
+    const rows = await pendingReminders(ctx.db, ctx.user.id, str(args.scope) ?? "mine", 20);
     return {
       ok: true,
-      reminders: rows.results.map((r) => ({
+      reminders: rows.map((r) => ({
         id: r.id,
         text: r.text,
         due_ist: unixToIst(r.due_at),
