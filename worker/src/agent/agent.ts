@@ -83,7 +83,9 @@ function readObject(o: Record<string, unknown>): { calls: ToolCall[]; reply: str
     const cc = c as Record<string, unknown>;
     const name = typeof cc.name === "string" ? cc.name : typeof cc.tool === "string" ? cc.tool : null;
     if (!name) continue;
-    const rawArgs = cc.args ?? cc.arguments ?? {};
+    // Gemini sometimes puts the arguments beside the name: {"name": "tick_item", "items": ["milk"]}.
+    const { name: _name, tool: _tool, args: _args, arguments: _arguments, reply: _reply, speech: _speech, ...beside } = cc;
+    const rawArgs = cc.args ?? cc.arguments ?? beside;
     let args: unknown = rawArgs;
     if (typeof rawArgs === "string") {
       try {

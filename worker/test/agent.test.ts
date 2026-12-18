@@ -127,6 +127,18 @@ describe("agent loop", () => {
     expect((await chat(pavan, "what do we need to buy?", [llm])).reply).toBe("You need milk.");
   });
 
+  it("reads arguments that the model put beside the tool name", async () => {
+    const llm = scripted([
+      '{"calls":[{"name":"add_item","args":{"items":["paal"]}},{"name":"add_expense","amount_rupees":14,"category":"groceries"}],"reply":"Done"}',
+    ]);
+    expect((await chat(pavan, "bought things", [llm])).reply).toBe("Done");
+    expect(t.rows("SELECT amount_paise, category FROM expenses")).toEqual([{ amount_paise: 1400, category: "groceries" }]);
+    expect(parseAgentOutput('{"name":"show_list","list":"chores","reply":"ok"}')).toEqual({
+      calls: [{ name: "show_list", args: { list: "chores" } }],
+      reply: "ok",
+    });
+  });
+
   it("never shows broken JSON to the person", async () => {
     expect((await chat(pavan, "hello", [scripted(['{"calls":[{"name"'])])).reply).toContain("Sorry");
   });
