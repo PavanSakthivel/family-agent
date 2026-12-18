@@ -88,6 +88,15 @@ describe("M2 done check: Tanglish", () => {
     expect(t.rows("SELECT recipient_id, due_at FROM reminders")).toEqual([{ recipient_id: pavan.id, due_at: Date.UTC(2026, 11, 18, 4, 30) / 1000 }]);
   });
 
+  it("tells the model to answer English in plain English after a Tanglish chat", async () => {
+    const llm = scripted(['{"reply":"Seri."}', '{"reply":"Okay."}', '{"reply":"Okay."}', '{"reply":"Seri."}']);
+    for (const m of ["enna panra", "remind me to pay the electricity bill tomorrow at 6pm", "pm", "Ipo than elunthen"]) await chat(m, [llm]);
+    const rules = llm.calls.map((c) => c[0].content);
+    expect(rules[1]).toContain("write the reply in plain English");
+    for (const i of [0, 2, 3]) expect(rules[i]).not.toContain("write the reply in plain English");
+    expect(rules[2]).toContain("use the language of the message before it");
+  });
+
   it("tells the model to answer Tanglish in Tanglish, on every call", async () => {
     const llm = scripted(['{"calls":[{"name":"list_reminders","args":{}}]}', '{"reply":"Reminder edhuvum illa."}', '{"reply":"Hi!"}']);
     await chat("enna reminder iruku", [llm]);

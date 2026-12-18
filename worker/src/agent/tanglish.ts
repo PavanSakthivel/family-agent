@@ -15,6 +15,15 @@ export function isTanglish(text: string): boolean {
   return !/[\u0B80-\u0BFF]/.test(text) && MARKER.test(text);
 }
 
+// Small English words that Tanglish leaves out or replaces with endings (-ku, -la, -um).
+const ENGLISH =
+  /\b(the|my|me|i|i'm|you|your|it|its|is|are|was|were|am i|do|does|did|have|has|what|what's|when|where|who|how|why|which|to|of|for|from|with|and|on|in|at|an?|this|that|these|those|please|thanks?|hello|instead|every|should|can|could|will|need|want)\b/i;
+
+/** Clearly English. False for Tanglish, and for messages too short to tell, like "pm" or "milk". */
+export function isEnglish(text: string): boolean {
+  return !/[\u0B80-\u0BFF]/.test(text) && !isTanglish(text) && ENGLISH.test(text);
+}
+
 const LIST = "(grocery|groceries|maligai|shopping|chores?|vee?ttu\\s*velai|vee?tu\\s*velai|list)(?:\\s*list)?";
 const PANNU = "pann(?:u|unga|idu|idunga|iru|irunga|udu)";
 const ADD = `(?:add\\s+${PANNU}|seru|serunga|serthudu|serthidu|serthuko|serthukonga|serthu\\s*vidu(?:nga)?)`;

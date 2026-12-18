@@ -1,7 +1,7 @@
 import type { User } from "../auth";
 import { formatIst, istDay, IST_OFFSET_SECONDS } from "../util/time";
 import { isTamil } from "./prefilter";
-import { isTanglish } from "./tanglish";
+import { isEnglish, isTanglish } from "./tanglish";
 import { TOOLS } from "./tools";
 
 const WEEKDAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -22,9 +22,12 @@ export function languageRule(message: string): string {
   if (isTanglish(message)) {
     return 'The latest message is in Tanglish (Tamil in English letters), so write the reply in Tanglish too, like "Seri, naalaiku 7 AM ku maathiten" or "7 AM ah, 7 PM ah?". Not in plain English, and never in Tamil script; only names, list items and reminder texts may stay as they were saved.';
   }
+  if (isEnglish(message)) {
+    return "The latest message is in English, so write the reply in plain English: no Tanglish words and never Tamil script, because the latest message is in English letters, even if every earlier message was in Tanglish or Tamil. Only names, list items and reminder texts may stay as they were saved.";
+  }
   return isTamil(message)
     ? "Write the reply in Tamil script, because the latest message is in Tamil script, even if earlier messages were not."
-    : "Write the reply in English letters, never Tamil script, because the latest message is in English letters, even if earlier messages were in Tamil: English for English, Tanglish (Tamil in English letters) for Tanglish. Only names, list items and reminder texts may stay in Tamil script.";
+    : "Write the reply in English letters, never Tamil script, because the latest message is in English letters, even if earlier messages were in Tamil: English for English, Tanglish (Tamil in English letters) for Tanglish. If it is too short to tell, like \"pm\", use the language of the message before it, in English letters. Only names, list items and reminder texts may stay in Tamil script.";
 }
 
 /** Added only for voice messages, because phone voices mispronounce Tanglish written in English letters. */
