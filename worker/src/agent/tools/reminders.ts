@@ -10,8 +10,22 @@ const SELF_WORDS = new Set(["me", "myself", "i", "self", "நான்", "என
 const EVERYONE_WORDS = new Set(["everyone", "everybody", "all", "family", "எல்லாருக்கும்", "எல்லோருக்கும்", "அனைவருக்கும்"]);
 const UNITS = new Set(["day", "week", "month", "year"]);
 
-/** Resolves who a reminder is for against users.name. null = no match (the model should ask). */
-export async function resolveRecipients(ctx: ToolContext, who: unknown): Promise<Person[] | null> {
+/**
+ * Resolves who a reminder is for against users.name. Takes one name or a list of names.
+ * Returns the name that didn't match as a string, so the model can ask about it.
+ */
+export async function resolveRecipients(ctx: ToolContext, who: unknown): Promise<Person[] | string> {
+  if (Array.isArray(who)) {
+    if (who.length === 0) return "";
+    const people = new Map<number, Person>();
+    for (const w of who) {
+      const found = typeof w === "string" && w.trim() ? await resolveRecipients(ctx, w) : JSON.stringify(w);
+      if (typeof found === "string") return found;
+      for (const p of found) people.set(p.id, p);
+    }
+    return [...people.values()];
+  }
+  if (who !== undefined && who !== null && typeof who !== "string") return JSON.stringify(who);
   const name = str(who, 60)?.toLowerCase();
   if (!name || SELF_WORDS.has(name)) return [{ id: ctx.user.id, name: ctx.user.name }];
   if (EVERYONE_WORDS.has(name)) {
@@ -22,7 +36,7 @@ export async function resolveRecipients(ctx: ToolContext, who: unknown): Promise
     .prepare("SELECT id, name FROM users WHERE name = ?1 COLLATE NOCASE")
     .bind(name)
     .first<Person>();
-  return row ? [row] : null;
+  return row ? [row] : String(who);
 }
 
 async function familyNames(ctx: ToolContext): Promise<string[]> {
@@ -55,7 +69,7 @@ export const addReminder: Tool = {
   name: "add_reminder",
   kind: "write",
   doc:
-    'add_reminder {"text": what to remind, "due_ist": "YYYY-MM-DD HH:MM", "for": "me" | a family name | "everyone", ' +
+    'add_reminder {"text": what to remind, "due_ist": "YYYY-MM-DD HH:MM", "for": "me" | a family name | ["Amma", "Appa"] | "everyone", ' +
     '"repeat"?: {"unit": "day"|"week"|"month"|"year", "every"?: N, "until_ist"?: "YYYY-MM-DD HH:MM"}}',
   async run(args, ctx) {
     const text = str(args.text);
@@ -65,12 +79,15 @@ export const addReminder: Tool = {
     if (dueAt <= ctx.now) return fail(`that time (${unixToIst(dueAt)} IST) has already passed`);
 
     const people = await resolveRecipients(ctx, args.for);
-    if (!people || people.length === 0) {
-      return fail(`no family member called "${String(args.for)}"; known names: ${(await familyNames(ctx)).join(", ")}. Ask who they mean.`);
+    if (typeof people === "string") {
+      return fail(`no family member called "${people}"; known names: ${(await familyNames(ctx)).join(", ")}. Ask who they mean.`);
     }
 
     let repeat: { unit: string; every: number; untilAt: number | null } | null = null;
-    if (args.repeat && typeof args.repeat === "object") {
+    if (args.repeat !== undefined && args.repeat !== null) {
+      if (typeof args.repeat !== "object" || Array.isArray(args.repeat)) {
+        return fail('repeat must be {"unit": "day"|"week"|"month"|"year", "every": N}; only fixed intervals work, not e.g. "every weekday"');
+      }
       const r = args.repeat as Record<string, unknown>;
       const unit = str(r.unit)?.toLowerCase().replace(/s$/, "");
       if (!unit || !UNITS.has(unit)) return fail('repeat.unit must be "day", "week", "month" or "year"');
@@ -79,43 +96,36 @@ export const addReminder: Tool = {
       let untilAt: number | null = null;
       if (r.until_ist !== undefined && r.until_ist !== null) {
         untilAt = istToUnix(String(r.until_ist));
-        if (untilAt === null || untilAt < dueAt) return fail("repeat.until_ist must be a time after the first reminder");
+        if (untilAt === null || untilAt < dueAt) return fail('repeat.until_ist must be "YYYY-MM-DD HH:MM" in IST, after the first reminder');
       }
       repeat = { unit, every, untilAt };
     }
 
-    const saved: { id: number; for: string }[] = [];
+    // One transaction for everyone, so a failure can't leave only some people reminded.
+    const stmts: D1PreparedStatement[] = [];
     for (const p of people) {
-      let id: number;
       if (repeat) {
-        // One transaction: the series and its first (occurrence 0) pending row.
-        const [, ins] = await ctx.db.batch<{ id: number }>([
+        stmts.push(
           ctx.db
             .prepare(
               `INSERT INTO reminder_series (created_by, recipient_id, text, first_due_at, repeat_unit, repeat_every, until_at, created_at)
                VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)`,
             )
             .bind(ctx.user.id, p.id, text, dueAt, repeat.unit, repeat.every, repeat.untilAt, ctx.now),
-          ctx.db
-            .prepare(
-              `INSERT INTO reminders (created_by, recipient_id, text, due_at, series_id, occurrence, created_at)
-               VALUES (?1, ?2, ?3, ?4, last_insert_rowid(), 0, ?5) RETURNING id`,
-            )
-            .bind(ctx.user.id, p.id, text, dueAt, ctx.now),
-        ]);
-        id = ins.results[0].id;
-      } else {
-        const row = await ctx.db
-          .prepare(
-            `INSERT INTO reminders (created_by, recipient_id, text, due_at, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5) RETURNING id`,
-          )
-          .bind(ctx.user.id, p.id, text, dueAt, ctx.now)
-          .first<{ id: number }>();
-        id = row!.id;
+        );
       }
-      saved.push({ id, for: p.id === ctx.user.id ? "me" : p.name });
+      // For a repeat, last_insert_rowid() is the series row inserted just above.
+      stmts.push(
+        ctx.db
+          .prepare(
+            `INSERT INTO reminders (created_by, recipient_id, text, due_at, series_id, occurrence, created_at)
+             VALUES (?1, ?2, ?3, ?4, ${repeat ? "last_insert_rowid()" : "NULL"}, 0, ?5) RETURNING id`,
+          )
+          .bind(ctx.user.id, p.id, text, dueAt, ctx.now),
+      );
     }
+    const ids = (await ctx.db.batch<{ id: number }>(stmts)).flatMap((r) => r.results.map((row) => row.id));
+    const saved = people.map((p, i) => ({ id: ids[i], for: p.id === ctx.user.id ? "me" : p.name }));
     return {
       ok: true,
       saved,
@@ -182,11 +192,17 @@ export const cancelReminder: Tool = {
     if (id === null) return fail("id is required; call list_reminders to find it");
     const row = await ownPending(ctx, id);
     if (!row) return fail(`no pending reminder ${id} that you set or receive`);
-    const stmts = [ctx.db.prepare("UPDATE reminders SET status = 'cancelled' WHERE id = ?1 AND status = 'pending'").bind(id)];
+    // Cancels by series too: if the cron claims this occurrence first, the next one it queued is also cancelled.
+    const stmts = [
+      ctx.db
+        .prepare("UPDATE reminders SET status = 'cancelled' WHERE status = 'pending' AND (id = ?1 OR series_id = ?2) RETURNING id")
+        .bind(id, row.series_id),
+    ];
     if (row.series_id !== null) {
       stmts.push(ctx.db.prepare("UPDATE reminder_series SET active = 0 WHERE id = ?1").bind(row.series_id));
     }
-    await ctx.db.batch(stmts);
+    const [cancelled] = await ctx.db.batch<{ id: number }>(stmts);
+    if (row.series_id === null && cancelled.results.length === 0) return fail(`reminder ${id} is already being sent`);
     return { ok: true, cancelled: id, text: row.text, was_repeating: row.series_id !== null };
   },
 };
@@ -209,20 +225,33 @@ export const updateReminder: Tool = {
       if (parsed <= ctx.now) return fail(`that time (${unixToIst(parsed)} IST) has already passed`);
       dueAt = parsed;
     }
-    const stmts = [
-      ctx.db
-        .prepare("UPDATE reminders SET text = ?1, due_at = ?2 WHERE id = ?3 AND status = 'pending'")
-        .bind(text, dueAt, id),
-    ];
+    const stmts: D1PreparedStatement[] = [];
     if (row.series_id !== null) {
-      // Shift the series anchor by the same amount, so later repeats move too.
+      const series = await ctx.db
+        .prepare("SELECT until_at FROM reminder_series WHERE id = ?1")
+        .bind(row.series_id)
+        .first<{ until_at: number | null }>();
+      if (series?.until_at != null && dueAt > series.until_at) {
+        return fail(`this repeating reminder ends at ${unixToIst(series.until_at)} IST, before the new time`);
+      }
+      // Shift the series anchor by the same amount, so later repeats move too. This runs before the
+      // reminder update and only if that one will match, so a row the cron just claimed changes nothing.
       stmts.push(
         ctx.db
-          .prepare("UPDATE reminder_series SET text = ?1, first_due_at = first_due_at + ?2 WHERE id = ?3")
-          .bind(text, dueAt - row.due_at, row.series_id),
+          .prepare(
+            `UPDATE reminder_series SET text = ?1, first_due_at = first_due_at + ?2
+             WHERE id = ?3 AND EXISTS (SELECT 1 FROM reminders WHERE id = ?4 AND status = 'pending' AND due_at = ?5)`,
+          )
+          .bind(text, dueAt - row.due_at, row.series_id, id, row.due_at),
       );
     }
-    await ctx.db.batch(stmts);
+    stmts.push(
+      ctx.db
+        .prepare("UPDATE reminders SET text = ?1, due_at = ?2 WHERE id = ?3 AND status = 'pending' AND due_at = ?4 RETURNING id")
+        .bind(text, dueAt, id, row.due_at),
+    );
+    const res = await ctx.db.batch<{ id: number }>(stmts);
+    if (res[res.length - 1].results.length === 0) return fail(`reminder ${id} was just sent or changed; nothing was updated`);
     return { ok: true, updated: id, text, due_ist: unixToIst(dueAt) };
   },
 };

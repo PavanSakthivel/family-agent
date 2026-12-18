@@ -155,7 +155,7 @@ describe("providersFromEnv", () => {
   const baseEnv = {
     DB: {} as D1Database,
     ALLOWED_ORIGIN: "https://family-agent.pages.dev",
-    DAILY_LIMIT: "200",
+    DAILY_LIMIT: "50",
     GEMINI_MODEL: "g-model",
     GROQ_MODEL: "q-model",
     OPENROUTER_MODEL: "or-model",

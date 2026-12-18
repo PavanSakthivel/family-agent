@@ -1,3 +1,5 @@
+import { isKnownCategory } from "./tools/expenses";
+
 /**
  * Regex fast paths for the most common short commands, in English and Tamil.
  * A hit runs one tool with no LLM call, which saves the free daily quota.
@@ -27,17 +29,32 @@ function listFrom(word: string | undefined): string {
   return /chore|வேலை/i.test(word) ? "chores" : "groceries";
 }
 
-/** Strips the Tamil "-um" (and) ending: பாலும் -> பால், முட்டையும் -> முட்டை. */
-function stripUm(word: string): string {
-  if (word.endsWith("யும்")) return word.slice(0, -"யும்".length);
-  if (word.endsWith("ும்")) return word.slice(0, -"ும்".length) + "்";
-  return word;
+/**
+ * Strips the Tamil "-um" (and) ending: பாலும் -> பால், முட்டையும் -> முட்டை, பருப்பும் -> பருப்பு.
+ * Words without it come back unchanged. Returns null when the spelling could go two ways
+ * (கேரட்டும் is கேரட், but தட்டும் is தட்டு), so the LLM decides.
+ */
+export function stripUm(word: string): string | null {
+  if (!word.endsWith("ும்")) return word;
+  const stem = word.slice(0, -"ும்".length); // ends in a bare consonant
+  const last = stem.slice(-1);
+  const before = stem.slice(0, -1);
+  if (last === "ய") {
+    if (before.endsWith("ா")) return before + "ய்"; // மிளகாயும் -> மிளகாய்
+    return /[ிீை்]$/.test(before) ? before : null; // அரிசியும் -> அரிசி, நெய்யும் -> நெய்
+  }
+  if (before.endsWith("்")) {
+    // A Tamil word can't end in two consonants, so the "u" was part of the word: உப்பும் -> உப்பு.
+    return /(ப்ப|ண்ட|ந்த|ங்க|ம்ப|ஞ்ச|ற்ற)$/.test(stem) ? stem + "ு" : null;
+  }
+  if (last === "க" || last === "ற") return stem + "ு"; // மிளகும் -> மிளகு
+  return /[லளரழனணம]/.test(last) ? stem + "்" : null;
 }
 
 /** "milk, eggs and bread" -> ["milk", "eggs", "bread"]. Null if it doesn't look like a short item list. */
 export function splitItems(text: string): string[] | null {
   let t = text.trim().replace(/[.!]+$/, "");
-  let parts: string[];
+  let parts: (string | null)[];
   const words = t.split(/\s+/);
   if (isTamil(t) && words.length > 1 && words.every((w) => /ும்$/.test(w))) {
     parts = words.map(stripUm);
@@ -48,14 +65,40 @@ export function splitItems(text: string): string[] | null {
       .map((p) => p.trim().replace(/^(some|a|an|the)\s+/i, ""))
       .map((p) => (isTamil(p) && p.split(/\s+/).length === 1 ? stripUm(p) : p));
   }
-  parts = parts.filter(Boolean);
-  if (parts.length === 0 || parts.length > 10) return null;
-  if (parts.some((p) => p.length > 40 || p.split(/\s+/).length > 4)) return null;
-  return parts;
+  if (parts.includes(null)) return null;
+  const items = parts.filter((p): p is string => !!p);
+  if (items.length === 0 || items.length > 10) return null;
+  if (items.some((p) => p.length > 40 || p.split(/\s+/).length > 4)) return null;
+  return items;
+}
+
+/**
+ * A Tamil category must be one we can file under an English name, or the LLM picks it.
+ * Undoes the joining "u" too: பாலுக்கு arrives as பாலு, which is பால்.
+ */
+function tamilCategory(word: string): string | null {
+  if (!isTamil(word)) return word;
+  return [word, word.replace(/ு$/, "்")].find(isKnownCategory) ?? null;
 }
 
 const AMOUNT = "(\\d{1,7}(?:\\.\\d{1,2})?)";
 const CURRENCY = "(?:₹|rs\\.?|inr|rupees?|ரூ\\.?|ரூபாய்)";
+
+// Built once, not per request: the free plan allows 10 ms of CPU.
+const EN_SPENT = new RegExp(`^(?:i\\s+)?spent\\s+${CURRENCY}?\\s*${AMOUNT}\\s*${CURRENCY}?\\s+(?:on|for)\\s+([a-z][a-z ]{0,30}?)[.!]?$`, "i");
+const TA_SPENT = new RegExp(
+  `^(\\S+?)(?:க்கு)?\\s*${CURRENCY}?\\s*${AMOUNT}\\s*${CURRENCY}?\\s*(?:செலவு|செலவாச்சு|செலவானது|செலவழித்தேன்|செலவு பண்ணேன்|செலவு செய்தேன்)[.!]?$`,
+  "i",
+);
+const EN_SHOW = new RegExp(`^(?:show|list|view|see|what'?s on|what is on)\\s+(?:me\\s+)?(?:the\\s+|my\\s+|our\\s+)?${EN_LIST}(?:\\s+list)?\\s*\\??$`, "i");
+const TA_SHOW = new RegExp(`^${TA_LIST}\\s*(?:லிஸ்ட்|பட்டியல்)\\S*\\s*(?:காட்டு|காட்டவும்|சொல்லு|சொல்|என்ன|பார்)?\\s*\\??$`);
+const EN_ADD = new RegExp(`^(?:please\\s+)?add\\s+(.+?)(?:\\s+(?:to|in|on)\\s+(?:the\\s+|my\\s+|our\\s+)?${EN_LIST}(?:\\s+list)?)?[.!]?$`, "i");
+const TA_ADD = new RegExp(
+  `^(.+?)\\s*(?:${TA_LIST}\\s*(?:லிஸ்ட்|பட்டியல்)\\S*\\s*)?(?:சேர்|சேர்க்கவும்|சேர்த்து\\s*விடு|சேர்த்துவிடு|சேர்த்திடு|ஆட்\\s*பண்ணு|add\\s*பண்ணு)[.!]?$`,
+  "i",
+);
+// Group 1 is the items, group 2 the list.
+const EN_TICK = new RegExp(`^(?:tick(?:\\s+off)?|cross\\s+off|bought|got)\\s+(.+?)(?:\\s+(?:from|on)\\s+(?:the\\s+)?${EN_LIST}(?:\\s+list)?)?[.!]?$`, "i");
 
 export function prefilter(message: string): PrefilterHit | null {
   const m = message.trim().replace(/\s+/g, " ");
@@ -63,35 +106,32 @@ export function prefilter(message: string): PrefilterHit | null {
   let r: RegExpExecArray | null;
 
   // ---- expenses: "spent 450 on vegetables", "காய்கறிக்கு 450 ரூபாய் செலவு"
-  r = new RegExp(`^(?:i\\s+)?spent\\s+${CURRENCY}?\\s*${AMOUNT}\\s*${CURRENCY}?\\s+(?:on|for)\\s+([a-z][a-z ]{0,30}?)[.!]?$`, "i").exec(m);
+  r = EN_SPENT.exec(m);
   if (r && r[2].trim().split(/\s+/).length <= 2) {
     return { tool: "add_expense", args: { amount_rupees: Number(r[1]), category: r[2].trim() } };
   }
-  r = new RegExp(
-    `^(\\S+?)(?:க்கு|கு)?\\s*${CURRENCY}?\\s*${AMOUNT}\\s*${CURRENCY}?\\s*(?:செலவு|செலவாச்சு|செலவானது|செலவழித்தேன்|செலவு பண்ணேன்|செலவு செய்தேன்)[.!]?$`,
-    "i",
-  ).exec(m);
-  if (r) return { tool: "add_expense", args: { amount_rupees: Number(r[2]), category: r[1] } };
+  r = TA_SPENT.exec(m);
+  if (r) {
+    const category = tamilCategory(r[1]);
+    return category ? { tool: "add_expense", args: { amount_rupees: Number(r[2]), category } } : null;
+  }
 
   // ---- show a list: "show groceries", "what's on the grocery list", "மளிகை லிஸ்ட் காட்டு"
-  r = new RegExp(`^(?:show|list|view|see|what'?s on|what is on)\\s+(?:me\\s+)?(?:the\\s+|my\\s+|our\\s+)?${EN_LIST}(?:\\s+list)?\\s*\\??$`, "i").exec(m);
+  r = EN_SHOW.exec(m);
   if (r) return { tool: "show_list", args: { list: listFrom(r[1]) } };
-  r = new RegExp(`^${TA_LIST}\\s*(?:லிஸ்ட்|பட்டியல்)\\S*\\s*(?:காட்டு|காட்டவும்|சொல்லு|சொல்|என்ன|பார்)?\\s*\\??$`).exec(m);
+  r = TA_SHOW.exec(m);
   if (r) return { tool: "show_list", args: { list: listFrom(r[1]) } };
 
   if (NOT_A_LIST.test(m)) return null;
 
   // ---- add: "add milk and eggs", "add rice to groceries", "பால் மற்றும் முட்டை சேர்"
-  r = new RegExp(`^(?:please\\s+)?add\\s+(.+?)(?:\\s+(?:to|in|on)\\s+(?:the\\s+|my\\s+|our\\s+)?${EN_LIST}(?:\\s+list)?)?[.!]?$`, "i").exec(m);
+  r = EN_ADD.exec(m);
   if (r) {
     const items = splitItems(r[1]);
     if (items) return { tool: "add_item", args: { list: listFrom(r[2]), items } };
     return null;
   }
-  r = new RegExp(
-    `^(.+?)\\s*(?:${TA_LIST}\\s*(?:லிஸ்ட்|பட்டியல்)\\S*\\s*)?(?:சேர்|சேர்க்கவும்|சேர்த்து\\s*விடு|சேர்த்துவிடு|சேர்த்திடு|ஆட்\\s*பண்ணு|add\\s*பண்ணு)[.!]?$`,
-    "i",
-  ).exec(m);
+  r = TA_ADD.exec(m);
   if (r) {
     const items = splitItems(r[1]);
     if (items) return { tool: "add_item", args: { list: listFrom(r[2]), items } };
@@ -99,8 +139,9 @@ export function prefilter(message: string): PrefilterHit | null {
   }
 
   // ---- tick: "tick milk", "bought milk and eggs", "பால் வாங்கியாச்சு"
-  r = new RegExp(`^(?:tick(?:\\s+off)?|cross\\s+off|bought|got)\\s+(.+?)(?:\\s+(?:from|on)\\s+(?:the\\s+)?${EN_LIST}(?:\\s+list)?)?[.!]?$`, "i").exec(m);
+  r = EN_TICK.exec(m);
   if (r) {
+    if (/^got\b/i.test(m) && !r[2]) return null; // "got home", "got it"
     const items = splitItems(r[1]);
     if (items) return { tool: "tick_item", args: { list: listFrom(r[2]), items } };
     return null;

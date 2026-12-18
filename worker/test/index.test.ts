@@ -16,7 +16,7 @@ async function makeEnv(opts: { user?: User | null; ai?: Ai; allowedOrigin?: stri
     DB: db,
     AI: opts.ai,
     ALLOWED_ORIGIN: opts.allowedOrigin ?? "https://family-agent.pages.dev, http://localhost:8788",
-    DAILY_LIMIT: "200",
+    DAILY_LIMIT: "50",
     GROQ_API_KEY: opts.groqKey,
     GEMINI_MODEL: "gemini-3.5-flash-lite",
     GROQ_MODEL: "openai/gpt-oss-120b",

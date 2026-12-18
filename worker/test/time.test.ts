@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatIst, istDay } from "../src/util/time";
+import { formatIst, istDay, istMonthRange, istToUnix, unixToIst } from "../src/util/time";
 
 describe("IST helpers", () => {
   it("rolls the day over at IST midnight, not UTC midnight", () => {
@@ -13,8 +13,6 @@ describe("IST helpers", () => {
     expect(formatIst(Date.UTC(2026, 11, 15, 5, 37) / 1000)).toBe("Tue 15 Dec 2026, 11:07 IST");
   });
 });
-
-import { istMonthRange, istToUnix, unixToIst } from "../src/util/time";
 
 describe("IST parsing", () => {
   it("reads IST wall-clock times as UTC", () => {

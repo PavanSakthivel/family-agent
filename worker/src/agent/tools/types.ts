@@ -7,7 +7,8 @@ export interface ToolContext {
   now: number;
 }
 
-export type ToolResult = ({ ok: true } & Record<string, unknown>) | { ok: false; error: string };
+/** needs_followup: it ran, but not everything asked for happened, so the model must read the result before replying. */
+export type ToolResult = ({ ok: true; needs_followup?: boolean } & Record<string, unknown>) | { ok: false; error: string };
 
 export interface Tool {
   name: string;

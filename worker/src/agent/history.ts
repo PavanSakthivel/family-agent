@@ -30,10 +30,12 @@ export async function loadHistory(db: D1Database, userId: number): Promise<ChatR
 /**
  * Turns stored rows back into the same protocol the model speaks live:
  * assistant {"calls"} + user TOOL_RESULTS for tool rows, assistant {"reply"} for replies.
+ * Always starts with the person's message: some chat templates reject assistant-first history.
  */
 export function historyToMessages(rows: ChatRow[]): ChatMessage[] {
   const out: ChatMessage[] = [];
-  for (const r of rows) {
+  const firstUser = rows.findIndex((r) => r.role === "user");
+  for (const r of firstUser < 0 ? [] : rows.slice(firstUser)) {
     if (r.role === "user") {
       out.push({ role: "user", content: r.content });
     } else if (r.role === "assistant") {

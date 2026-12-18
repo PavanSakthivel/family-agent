@@ -34,7 +34,7 @@ export function confirm(tool: string, r: ToolResult, lang: Lang): string {
     case "list_reminders": {
       const rs = x.reminders as { text: string; due_ist: string; for: string }[];
       if (rs.length === 0) return ta ? "நினைவூட்டல்கள் எதுவும் இல்லை." : "No reminders coming up.";
-      return rs.map((m) => `• ${m.text}, ${when(m.due_ist)}${ta ? "" : ` (for ${m.for})`}`).join("\n");
+      return rs.map((m) => `• ${m.text}, ${when(m.due_ist)}${ta ? ` (${m.for})` : ` (for ${m.for})`}`).join("\n");
     }
     case "add_item": {
       const parts: string[] = [];

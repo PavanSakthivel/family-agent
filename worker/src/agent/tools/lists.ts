@@ -7,11 +7,8 @@ const LIST_ALIASES: Record<string, ListName> = {
   grocery: "groceries",
   groceries: "groceries",
   shopping: "groceries",
-  "grocery list": "groceries",
-  "shopping list": "groceries",
   மளிகை: "groceries",
   "மளிகை சாமான்": "groceries",
-  "மளிகை லிஸ்ட்": "groceries",
   சாமான்: "groceries",
   chore: "chores",
   chores: "chores",
@@ -25,7 +22,17 @@ const LIST_ALIASES: Record<string, ListName> = {
 export function normalizeList(v: unknown): ListName | null {
   const s = str(v, 40)?.toLowerCase();
   if (!s) return "groceries";
-  return LIST_ALIASES[s] ?? null;
+  return LIST_ALIASES[s.replace(/\s+(list|லிஸ்ட்|பட்டியல்)$/, "")] ?? null;
+}
+
+const sameWord = (a: string, b: string) =>
+  a === b || a === `${b}s` || b === `${a}s` || a === `${b}es` || b === `${a}es`;
+
+/** Whole-word match: "dal" is in "toor dal" and "egg" in "eggs", but "apple" is not in "pineapple". */
+function containsWords(text: string, wanted: string): boolean {
+  const t = text.toLowerCase().split(/\s+/);
+  const w = wanted.toLowerCase().split(/\s+/);
+  return t.some((_, i) => i + w.length <= t.length && w.every((x, k) => sameWord(t[i + k], x)));
 }
 
 const badList = (v: unknown) => fail(`unknown list "${String(v)}"; lists are ${LISTS.join(", ")}`);
@@ -50,12 +57,12 @@ export const addItem: Tool = {
   async run(args, ctx) {
     const list = normalizeList(args.list);
     if (!list) return badList(args.list);
-    const items = strList(args.items ?? args.item);
+    const asked = strList(args.items ?? args.item);
+    const items = asked.filter((x, i) => asked.findIndex((y) => y.toLowerCase() === x.toLowerCase()) === i);
     if (items.length === 0) return fail("items is required");
     const existing = new Set((await openItems(ctx, list)).map((r) => r.text.toLowerCase()));
-    const fresh = [...new Set(items.map((i) => i.toLowerCase()))]
-      .map((lower) => items.find((i) => i.toLowerCase() === lower)!)
-      .filter((i) => !existing.has(i.toLowerCase()));
+    const fresh = items.filter((i) => !existing.has(i.toLowerCase()));
+    const already = items.filter((i) => existing.has(i.toLowerCase()));
     const ids: number[] = [];
     if (fresh.length) {
       const res = await ctx.db.batch<{ id: number }>(
@@ -72,7 +79,8 @@ export const addItem: Tool = {
       list,
       added: fresh,
       ids,
-      already_on_list: items.filter((i) => existing.has(i.toLowerCase())),
+      already_on_list: already,
+      ...(already.length ? { needs_followup: true } : {}),
     };
   },
 };
@@ -94,7 +102,7 @@ export const tickItem: Tool = {
       const lw = w.toLowerCase();
       const remaining = open.filter((r) => !ticked.includes(r));
       const exact = remaining.filter((r) => r.text.toLowerCase() === lw);
-      const partial = exact.length ? exact : remaining.filter((r) => r.text.toLowerCase().includes(lw));
+      const partial = exact.length ? exact : remaining.filter((r) => containsWords(r.text, lw));
       if (partial.length === 1 || exact.length >= 1) ticked.push(partial[0]);
       else if (partial.length === 0) notFound.push(w);
       else ambiguous.push({ item: w, matches: partial.map((r) => r.text) });
@@ -104,7 +112,14 @@ export const tickItem: Tool = {
         ticked.map((r) => ctx.db.prepare("UPDATE list_items SET done = 1 WHERE id = ?1").bind(r.id)),
       );
     }
-    return { ok: true, list, ticked: ticked.map((r) => r.text), not_found: notFound, ambiguous };
+    return {
+      ok: true,
+      list,
+      ticked: ticked.map((r) => r.text),
+      not_found: notFound,
+      ambiguous,
+      ...(notFound.length || ambiguous.length ? { needs_followup: true } : {}),
+    };
   },
 };
 

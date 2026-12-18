@@ -89,24 +89,41 @@ export async function runAgent(opts: {
   const source = opts.source ?? null;
   const ctx = { db, user, now };
   const lang = replyLanguage(message);
-  const save = (role: "user" | "assistant" | "tool", content: string, provider: string | null) =>
-    saveMessage(db, { userId: user.id, role, content, provider, source, now });
+  const toolLogs: { actions: Action[]; provider: string | null }[] = [];
 
-  // History is read before this message is saved, so it holds only earlier turns.
-  const history = await loadHistory(db, user.id);
-  await save("user", message, null).run();
+  // The whole turn is saved at the end, in one transaction: a turn the LLM never answered leaves no
+  // user row without a reply, so history always alternates and starts with the person.
+  const finish = async (reply: string, provider: string | null, failedProviders: string[], actions: Action[]): Promise<AgentResult> => {
+    const save = (role: "user" | "assistant" | "tool", content: string, by: string | null) =>
+      saveMessage(db, { userId: user.id, role, content, provider: by, source, now });
+    try {
+      await db.batch([
+        save("user", message, null),
+        ...toolLogs.map((l) => save("tool", JSON.stringify(l.actions), l.provider)),
+        save("assistant", reply, provider),
+      ]);
+    } catch (err) {
+      // The tools may already have saved something, so the person must still get the reply (a retry would duplicate it).
+      console.error("saving chat history failed:", err);
+    }
+    return { reply, provider, failedProviders, actions };
+  };
 
   // ---- fast path: no LLM
   const hit = prefilter(message);
   if (hit) {
     const result = await runTool(hit.tool, hit.args, ctx);
-    const actions: Action[] = [{ name: hit.tool, args: hit.args, result }];
-    const reply = confirm(hit.tool, result, lang);
-    await db.batch([save("tool", JSON.stringify(actions), "prefilter"), save("assistant", reply, "prefilter")]);
-    return { reply, provider: "prefilter", failedProviders: [], actions };
+    // "bought a new car" also looks like a tick. If nothing on the list matched, nothing changed: let the LLM read it.
+    const missedTick = hit.tool === "tick_item" && result.ok && !(result.ticked as string[]).length && !(result.ambiguous as unknown[]).length;
+    if (!missedTick) {
+      const actions: Action[] = [{ name: hit.tool, args: hit.args, result }];
+      toolLogs.push({ actions, provider: "prefilter" });
+      return finish(confirm(hit.tool, result, lang), "prefilter", [], actions);
+    }
   }
 
   // ---- agent loop
+  const history = await loadHistory(db, user.id);
   const family = (await db.prepare("SELECT name FROM users ORDER BY id").all<{ name: string }>()).results.map((r) => r.name);
   const messages: ChatMessage[] = [
     { role: "system", content: systemPrompt(user, now, family) },
@@ -138,29 +155,37 @@ export async function runAgent(opts: {
       reply = text;
       break;
     }
-    if (parsed.calls.length === 0 || round === MAX_ROUNDS - 1) {
+    if (parsed.calls.length === 0) {
       reply = parsed.reply;
       break;
     }
+    // Out of rounds: these calls won't run, so a reply that confirms them would be false.
+    if (round === MAX_ROUNDS - 1) break;
+
+    const calls = parsed.calls.slice(0, MAX_CALLS_PER_ROUND);
+    const skipped = parsed.calls.length - calls.length;
 
     const roundActions: Action[] = [];
-    for (const call of parsed.calls.slice(0, MAX_CALLS_PER_ROUND)) {
+    for (const call of calls) {
       roundActions.push({ ...call, result: await runTool(call.name, call.args, ctx) });
     }
     actions.push(...roundActions);
-    await save("tool", JSON.stringify(roundActions), provider).run();
+    toolLogs.push({ actions: roundActions, provider });
 
-    // Saves that all worked can use the reply the model wrote alongside them: one LLM call, not two.
-    const allWritesOk = roundActions.every((a) => a.result.ok && getTool(a.name)?.kind === "write");
-    if (parsed.reply && allWritesOk) {
+    // Saves that all fully worked can use the reply the model wrote alongside them: one LLM call, not two.
+    // needs_followup means ok, but not all of it happened (not found, ambiguous, already there).
+    const allWritesOk = roundActions.every(
+      (a) => a.result.ok && !a.result.needs_followup && getTool(a.name)?.kind === "write",
+    );
+    if (parsed.reply && allWritesOk && skipped === 0) {
       reply = parsed.reply;
       break;
     }
     messages.push(
-      { role: "assistant", content: JSON.stringify({ calls: parsed.calls }) },
+      { role: "assistant", content: JSON.stringify({ calls }) },
       {
         role: "user",
-        content: `TOOL_RESULTS ${JSON.stringify(roundActions.map((a) => ({ name: a.name, result: a.result })))}\nNow answer the person with {"reply": "..."}.`,
+        content: `TOOL_RESULTS ${JSON.stringify(roundActions.map((a) => ({ name: a.name, result: a.result })))}${skipped ? `\n${skipped} more calls were NOT run (limit ${MAX_CALLS_PER_ROUND} at a time).` : ""}\nDo not repeat calls that returned ok:true. Now answer the person with {"reply": "..."}.`,
       },
     );
   }
@@ -172,6 +197,5 @@ export async function runAgent(opts: {
         ? "மன்னிக்கவும், புரியவில்லை. மீண்டும் சொல்லுங்கள்."
         : "Sorry, I didn't catch that. Could you say it again?";
   }
-  await save("assistant", reply, provider).run();
-  return { reply, provider, failedProviders, actions };
+  return finish(reply, provider, failedProviders, actions);
 }

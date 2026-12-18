@@ -8,7 +8,7 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 | --- | --- |
 | M0 Accounts and skeleton | Done and live on Cloudflare's free tier (Dec 17, 2026) |
 | M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
-| M2 Agent and tools | Built and tested locally (Dec 18, 2026): 88 unit tests pass. Not deployed yet; live English and Tamil check pending. |
+| M2 Agent and tools | Built and tested locally (Dec 18, 2026): 127 unit tests pass. Not deployed yet; live English and Tamil check pending. |
 | M3 to M7 | Not started |
 
 The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
@@ -42,7 +42,7 @@ Each try gets 10 seconds, and any error moves to the next. The providers before 
 
 - **Fast paths, no LLM** (`src/agent/prefilter.ts`): "add milk and eggs", "show groceries", "bought milk", "spent 450 on vegetables", and Tamil ones such as "பால் மற்றும் முட்டை சேர்", "மளிகை லிஸ்ட் காட்டு", "பால் வாங்கியாச்சு", "காய்கறிக்கு 450 ரூபாய் செலவு". These save the daily LLM quota.
 - **Everything else goes to the LLM** (`src/agent/agent.ts`), which answers in JSON tool calls. A save can be confirmed in the same call; reading a list or a summary takes a second call. At most 3 LLM calls per message. If the LLM fails after something was saved, the reply still says what was saved.
-- **Tools** (`src/agent/tools/`): `add_reminder` (for me, a family member by name, or everyone; optional repeat every N days, weeks, months or years), `list_reminders`, `update_reminder` ("make it 7 instead"), `cancel_reminder`, `add_item`, `tick_item`, `show_list`, `add_expense`, `expense_summary`.
+- **Tools** (`src/agent/tools/`): `add_reminder` (for me, a family member by name, several names, or everyone; optional repeat every N days, weeks, months or years), `list_reminders`, `update_reminder` ("make it 7 instead"), `cancel_reminder`, `add_item`, `tick_item`, `show_list`, `add_expense`, `expense_summary`.
 - **History**: every turn is saved in `chat_messages`; the last 10 messages (plus their tool results) go with each request. History is private to each person.
 - Times are given to the model in IST with the next 7 dates, and stored in UTC. Money is stored in paise. Tamil expense words such as காய்கறி are stored as English categories so monthly totals group together.
 - No schema change: M2 uses the tables from `0001_init.sql`.
@@ -112,7 +112,7 @@ cp .dev.vars.example .dev.vars   # add keys for local testing
 npm run db:migrate:local
 npm run user:add -- "Pavan" en   # local token
 npm run dev                      # http://localhost:8787
-npm test                         # 88 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
+npm test                         # 127 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
 npm run typecheck
 ```
 

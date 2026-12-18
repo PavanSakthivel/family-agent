@@ -1,6 +1,9 @@
 import { istDay, istMonthRange, istToUnix } from "../../util/time";
 import { type Tool, fail, str } from "./types";
 
+/** True when this word has a fixed English category (used by the prefilter for Tamil words). */
+export const isKnownCategory = (word: string): boolean => Object.hasOwn(CATEGORY_ALIASES, word.toLowerCase());
+
 /** Tamil and common words to one English category, so monthly totals group together. */
 const CATEGORY_ALIASES: Record<string, string> = {
   vegetable: "vegetables",
@@ -52,9 +55,13 @@ export const addExpense: Tool = {
     if (!category) return fail("category is required");
     const note = str(args.note);
     let spentAt = ctx.now;
-    if (args.date_ist !== undefined && args.date_ist !== null && args.date_ist !== istDay(ctx.now)) {
+    if (args.date_ist !== undefined && args.date_ist !== null && typeof args.date_ist !== "string") {
+      return fail('date_ist must be "YYYY-MM-DD"');
+    }
+    const dateIst = str(args.date_ist); // blank means today
+    if (dateIst && dateIst !== istDay(ctx.now)) {
       // A past day: store noon IST so the row sits inside that day.
-      const t = istToUnix(`${String(args.date_ist)} 12:00`);
+      const t = istToUnix(`${dateIst} 12:00`);
       if (t === null) return fail('date_ist must be "YYYY-MM-DD"');
       if (t > ctx.now) return fail("date_ist cannot be in the future");
       spentAt = t;
@@ -77,7 +84,9 @@ export const expenseSummary: Tool = {
     const month = str(args.month) ?? istDay(ctx.now).slice(0, 7);
     const range = istMonthRange(month);
     if (!range) return fail('month must be "YYYY-MM"');
-    const mine = str(args.who) === "me";
+    const who = args.who === undefined || args.who === null ? "family" : str(args.who)?.toLowerCase();
+    if (who !== "me" && who !== "family") return fail('who must be "me" or "family"; totals for one other person are not available');
+    const mine = who === "me";
     const rows = await ctx.db
       .prepare(
         `SELECT category, SUM(amount_paise) AS paise, COUNT(*) AS n FROM expenses
@@ -90,7 +99,7 @@ export const expenseSummary: Tool = {
     return {
       ok: true,
       month,
-      who: mine ? "me" : "family",
+      who,
       total_rupees: rupees(total),
       by_category: rows.results.map((r) => ({ category: r.category, rupees: rupees(r.paise), entries: r.n })),
     };

@@ -83,7 +83,94 @@ describe("reminders", () => {
   });
 });
 
+describe("reminder edge cases", () => {
+  const base = { text: "walk", due_ist: "2026-12-18 06:00" };
+
+  it("rejects repeats it can't do instead of saving a one-off", async () => {
+    for (const repeat of ["every weekday", ["day"], true]) {
+      expect((await runTool("add_reminder", { ...base, repeat }, pavan)).ok).toBe(false);
+    }
+    expect(t.rows("SELECT id FROM reminders")).toHaveLength(0);
+    expect((await runTool("add_reminder", { ...base, repeat: null }, pavan)).ok).toBe(true);
+  });
+
+  it("takes a list of names, and saves nothing if one is unknown or not a name", async () => {
+    for (const who of [["Amma", "Paati"], [], 5, {}, [5]]) {
+      expect((await runTool("add_reminder", { ...base, for: who }, pavan)).ok).toBe(false);
+    }
+    expect(t.rows("SELECT id FROM reminders")).toHaveLength(0);
+    const r = (await runTool("add_reminder", { ...base, for: ["Amma", "me", "amma"] }, pavan)) as any;
+    expect(r.saved).toEqual([{ id: 1, for: "Amma" }, { id: 2, for: "me" }]);
+  });
+
+  it("links each person's repeat to their own series", async () => {
+    await runTool("add_reminder", { ...base, for: "everyone", repeat: { unit: "day" } }, pavan);
+    expect(
+      t.rows("SELECT r.recipient_id AS r, s.recipient_id AS s FROM reminders r JOIN reminder_series s ON s.id = r.series_id ORDER BY r.id"),
+    ).toEqual([{ r: 1, s: 1 }, { r: 2, s: 2 }]);
+  });
+
+  /** A context where the cron claims reminder 1 right after the tool has looked it up. */
+  function racing(ctx: ToolContext, alsoQueueNext = false): ToolContext {
+    const db = {
+      prepare: (sql: string) => ctx.db.prepare(sql),
+      batch: async (stmts: D1PreparedStatement[]) => {
+        await ctx.db.prepare("UPDATE reminders SET status = 'sending' WHERE id = 1").run();
+        if (alsoQueueNext) {
+          await ctx.db
+            .prepare(
+              "INSERT INTO reminders (created_by, recipient_id, text, due_at, series_id, occurrence, created_at) SELECT created_by, recipient_id, text, due_at + 86400, series_id, 1, 0 FROM reminders WHERE id = 1",
+            )
+            .run();
+        }
+        return ctx.db.batch(stmts);
+      },
+    } as unknown as D1Database;
+    return { ...ctx, db };
+  }
+
+  it("changes nothing when the cron claims the reminder mid-update", async () => {
+    await runTool("add_reminder", { ...base, repeat: { unit: "day" } }, pavan);
+    const before = t.rows("SELECT * FROM reminder_series");
+    expect((await runTool("update_reminder", { id: 1, due_ist: "2026-12-18 07:00" }, racing(pavan))).ok).toBe(false);
+    expect(t.rows("SELECT * FROM reminder_series")).toEqual(before);
+  });
+
+  it("cancel fails for a one-off being sent, but still stops a series and its next occurrence", async () => {
+    await runTool("add_reminder", base, pavan);
+    expect((await runTool("cancel_reminder", { id: 1 }, racing(pavan))).ok).toBe(false);
+
+    t = makeDb();
+    const me = { db: t.db, user: t.addUser("Pavan"), now: NOW };
+    await runTool("add_reminder", { ...base, repeat: { unit: "day" } }, me);
+    expect((await runTool("cancel_reminder", { id: 1 }, racing(me, true))).ok).toBe(true);
+    expect(t.rows("SELECT status FROM reminders ORDER BY id")).toEqual([{ status: "sending" }, { status: "cancelled" }]);
+    expect(t.rows("SELECT active FROM reminder_series")).toEqual([{ active: 0 }]);
+  });
+
+  it("won't move a repeat past its end date", async () => {
+    await runTool("add_reminder", { ...base, repeat: { unit: "day", until_ist: "2026-12-20 06:00" } }, pavan);
+    expect((await runTool("update_reminder", { id: 1, due_ist: "2026-12-21 06:00" }, pavan)).ok).toBe(false);
+    expect((await runTool("update_reminder", { id: 1, due_ist: "2026-12-19 06:00" }, pavan)).ok).toBe(true);
+  });
+});
+
 describe("lists", () => {
+  it("matches whole words when ticking, with simple plurals", async () => {
+    await runTool("add_item", { items: ["pineapple", "toor dal", "eggs"] }, pavan);
+    const r = (await runTool("tick_item", { items: ["apple", "dal", "egg"] }, pavan)) as any;
+    expect(r).toMatchObject({ ticked: ["toor dal", "eggs"], not_found: ["apple"], needs_followup: true });
+  });
+
+  it("knows list names with the word list in them, and reports a repeated item once", async () => {
+    for (const list of ["chore list", "chores list", "வீட்டு வேலை லிஸ்ட்"]) {
+      expect(((await runTool("show_list", { list }, pavan)) as any).list).toBe("chores");
+    }
+    await runTool("add_item", { items: ["milk"] }, pavan);
+    const r = (await runTool("add_item", { items: ["milk", "Milk"] }, pavan)) as any;
+    expect(r).toMatchObject({ added: [], already_on_list: ["milk"], needs_followup: true });
+  });
+
   it("adds items, skips ones already on the list, shows and ticks them", async () => {
     const a = (await runTool("add_item", { items: ["milk", "eggs"] }, pavan)) as any;
     expect(a).toMatchObject({ ok: true, list: "groceries", added: ["milk", "eggs"] });
@@ -135,6 +222,18 @@ describe("expenses", () => {
     expect((await runTool("add_expense", { amount_rupees: 10 }, pavan)).ok).toBe(false);
     expect((await runTool("add_expense", { amount_rupees: 10, category: "x", date_ist: "2026-12-25" }, pavan)).ok).toBe(false);
     expect(t.rows("SELECT id FROM expenses")).toHaveLength(0);
+  });
+
+  it("treats a blank or padded date as today, even before noon", async () => {
+    const morning = { ...pavan, now: Date.UTC(2026, 11, 18, 3, 0) / 1000 }; // 08:30 IST
+    for (const date_ist of ["", " 2026-12-18 ", null]) {
+      expect(await runTool("add_expense", { amount_rupees: 10, category: "x", date_ist }, morning)).toMatchObject({ ok: true, date_ist: "2026-12-18" });
+    }
+  });
+
+  it("reads who in any case and rejects other people", async () => {
+    expect(((await runTool("expense_summary", { who: "Me" }, pavan)) as any).who).toBe("me");
+    expect((await runTool("expense_summary", { who: "Amma" }, pavan)).ok).toBe(false);
   });
 
   it("never throws on an unknown tool", async () => {

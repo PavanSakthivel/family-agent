@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { User } from "../src/auth";
 import { parseAgentOutput, runAgent } from "../src/agent/agent";
+import { confirm } from "../src/agent/confirm";
+import { type ChatRow, historyToMessages } from "../src/agent/history";
 import { AllProvidersFailed } from "../src/llm/router";
 import type { Provider } from "../src/llm/types";
 import { makeDb, type TestDb } from "./helpers/d1";
@@ -160,6 +162,59 @@ describe("agent loop", () => {
     const history = llm.calls[0].slice(1, -1).filter((m) => !m.content.startsWith("TOOL_RESULTS") && !m.content.startsWith('{"calls"'));
     expect(history).toHaveLength(10);
     expect(JSON.stringify(llm.calls[0])).not.toContain("secret");
+  });
+
+  it("does not trust a reply written before an ambiguous or missed tick", async () => {
+    await chat(pavan, "add toor dal and moong dal");
+    const llm = scripted([
+      '{"calls":[{"name":"tick_item","args":{"items":["dal"]}}],"reply":"Ticked off dal!"}',
+      '{"reply":"Which dal: toor or moong?"}',
+    ]);
+    expect((await chat(pavan, "we have the dal now", [llm])).reply).toBe("Which dal: toor or moong?");
+  });
+
+  it("sends a quick tick that matches nothing on to the LLM", async () => {
+    const llm = scripted(['{"reply":"Congratulations on the car!"}']);
+    expect((await chat(pavan, "bought a new car", [llm])).reply).toBe("Congratulations on the car!");
+  });
+
+  it("does not confirm calls it never ran", async () => {
+    const show = '{"calls":[{"name":"show_list","args":{}}]}';
+    const late = scripted([show, show, '{"calls":[{"name":"add_item","args":{"items":["rice"]}}],"reply":"Added rice!"}']);
+    expect((await chat(pavan, "hmm", [late])).reply).not.toContain("Added rice");
+
+    const many = Array.from({ length: 12 }, (_, i) => ({ name: "add_item", args: { items: [`item${i}`] } }));
+    const llm = scripted([JSON.stringify({ calls: many, reply: "Added all 12!" }), '{"reply":"Added 10, 2 left."}']);
+    expect((await chat(pavan, "many things", [llm])).reply).toBe("Added 10, 2 left.");
+    const sent = llm.calls[1];
+    expect(JSON.parse(sent[sent.length - 2].content).calls).toHaveLength(10);
+    expect(sent[sent.length - 1].content).toContain("2 more calls were NOT run");
+  });
+
+  it("saves nothing for a turn no LLM answered, so history keeps alternating", async () => {
+    await expect(chat(pavan, "hello", [scripted([new Error("500")])])).rejects.toBeInstanceOf(AllProvidersFailed);
+    expect(t.rows("SELECT id FROM chat_messages")).toHaveLength(0);
+  });
+
+  it("never starts history with an assistant message", () => {
+    const rows: ChatRow[] = [
+      { id: 1, role: "assistant", content: "old" },
+      { id: 2, role: "user", content: "hi" },
+      { id: 3, role: "assistant", content: "hello" },
+    ];
+    expect(historyToMessages(rows).map((m) => m.role)).toEqual(["user", "assistant"]);
+    expect(historyToMessages(rows.slice(0, 1))).toEqual([]);
+  });
+
+  it("still replies when saving the chat history fails after a tool ran", async () => {
+    const db = { prepare: (q: string) => t.db.prepare(q), batch: async () => Promise.reject(new Error("D1 down")) } as unknown as D1Database;
+    const res = await runAgent({ db, user: pavan, message: "spent 450 on vegetables", providers: [], now: NOW });
+    expect(res.reply).toBe("Logged ₹450 for vegetables.");
+  });
+
+  it("shows who each reminder is for in Tamil", () => {
+    const r = { ok: true as const, reminders: [{ text: "மருந்து", due_ist: "2026-12-18 10:00", for: "Appa" }] };
+    expect(confirm("list_reminders", r, "ta")).toContain("(Appa)");
   });
 
   it("stores every turn with its provider and source", async () => {
