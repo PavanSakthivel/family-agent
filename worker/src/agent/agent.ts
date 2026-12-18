@@ -9,7 +9,7 @@ import { describeFamily, loadFamily } from "./people";
 import { languageRule, systemPrompt } from "./prompts";
 import { needsTamilScript, type Speech, speechFor, toTamilScript } from "./speech";
 import { speakable, spokenWord } from "./spoken-words";
-import { isTanglish } from "./tanglish";
+import { isEnglish, isTanglish } from "./tanglish";
 import { getTool, runTool, type ToolResult } from "./tools";
 
 /** LLM calls per chat message: act, read results, reply. Keeps one message from burning the quota. */
@@ -160,6 +160,8 @@ export async function runAgent(opts: {
       // The tools may already have saved something, so the person must still get the reply (a retry would duplicate it).
       console.error("saving chat history failed:", err);
     }
+    // An English question with an English reply is spoken in English, even if the model added a Tamil version.
+    if (isEnglish(message) && !isTanglish(reply)) spoken = null;
     if (voice && needsTamilScript(reply, spoken)) {
       try {
         const { text } = await route(toTamilScript(reply), opts.providers, opts.routeOpts);

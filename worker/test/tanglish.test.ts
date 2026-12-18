@@ -174,6 +174,12 @@ describe("M2 done check: Tanglish", () => {
     for (const m of ["car key enga?", "yaaru vandhaanga", "eppadi irukeenga"]) expect(replyLanguage(m)).toBe("tanglish");
   });
 
+  it("speaks an English reply in English, even when the model adds Tamil script", async () => {
+    const llm = scripted(['{"reply":"Your car key is in your bag.","speech":"உங்க கார் கீ பேக்ல இருக்கு."}']);
+    const r = await runAgent({ db: t.db, user: pavan, message: "where is my car key", providers: [llm], now: NOW, source: "voice" });
+    expect(r.speech).toEqual({ text: "Your car key is in your bag.", lang: "en-IN" });
+  });
+
   it("gives short answers the language of the message before them", () => {
     const earlier = ["plumber ku call panna remind pannu", "make it 7 instead", "ok"];
     for (const m of ["pm", "PM", "7", "7 pm", "7:30 a.m.", "yes", "ok!"]) expect(languageSource(m, earlier)).toBe("make it 7 instead");

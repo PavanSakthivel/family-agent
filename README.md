@@ -8,7 +8,7 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 | --- | --- |
 | M0 Accounts and skeleton | Done and live on Cloudflare's free tier (Dec 17, 2026) |
 | M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
-| M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 227 unit tests pass. Tanglish and spoken-reply text are checked on the test app, not deployed live yet. |
+| M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 228 unit tests pass. Tanglish and spoken-reply text are checked on the test app, not deployed live yet. |
 | M3 to M7 | Not started |
 
 The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
@@ -116,7 +116,7 @@ cp .dev.vars.example .dev.vars   # add keys for local testing
 npm run db:migrate:local
 npm run user:add -- "Pavan" en   # local token
 npm run dev                      # http://localhost:8787
-npm test                         # 227 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
+npm test                         # 228 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent
 npm run typecheck
 ```
 
