@@ -63,14 +63,17 @@ export async function runReminders(db: D1Database, now: number, send: Send): Pro
     )
     .bind(now)
     .all<DueRow>();
-  const results = await Promise.all(
-    due.results.map((r) =>
-      deliver(db, r, now, send).catch((err) => {
+  // One at a time: if Cloudflare cuts the run off (the free plan allows 10 ms of processor time), only the one
+  // being sent is affected, and the others are still pending for the next minute.
+  const results: (boolean | null)[] = [];
+  for (const r of due.results) {
+    results.push(
+      await deliver(db, r, now, send).catch((err) => {
         console.error(`reminder ${r.id} failed:`, err); // left in 'sending' at worst; the next runs mark it failed
         return false;
       }),
-    ),
-  );
+    );
+  }
   return { sent: results.filter((r) => r === true).length, failed: results.filter((r) => r === false).length };
 }
 

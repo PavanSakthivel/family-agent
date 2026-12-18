@@ -162,6 +162,17 @@ describe("reminder delivery", () => {
     expect(rows()).toEqual(["1 sent 0 2026-12-17 20:02", "2 pending 1 2026-12-18 20:02"]);
   });
 
+  it("claims one at a time, so a run that is cut off leaves the others for the next minute", async () => {
+    for (const text of ["a", "b", "c"]) await remind(text, "2026-12-17 20:02");
+    answer = () => new Promise<SendResult>(() => {}); // the Worker is stopped in the middle of the first one
+    void run(NOW + 120);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(rows().map((r) => r.slice(2, 9))).toEqual(["sending", "pending", "pending"]);
+    answer = () => ({ ok: true });
+    expect(await run(NOW + 180)).toEqual({ sent: 2, failed: 0 });
+    expect(pushed.map((p) => p.title)).toEqual(["a", "b", "c"]);
+  });
+
   it("leaves the rest for the next minute when many are due", async () => {
     for (let i = 0; i < 12; i++) await remind(`r${i}`, "2026-12-17 20:02");
     expect((await run(NOW + 120)).sent).toBe(6);
