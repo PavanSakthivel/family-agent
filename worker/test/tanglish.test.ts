@@ -147,10 +147,10 @@ describe("M2 done check: Tanglish", () => {
   });
 
   it("doesn't take a spoken 'um' or the city LA for Tanglish", () => {
-    for (const m of ["um remind me to buy milk", "Um, what is on my list?", "remind me to, um, call the plumber", "remind me to call the plumber um tomorrow", "call the LA office", "I will be in la on Friday"]) {
+    for (const m of ["um remind me to buy milk", "Um, what is on my list?", "remind me to, um, call the plumber", "remind me to call the plumber um tomorrow", "call the LA office", "I will be in la on Friday", "Call la office tomorrow", "Visit la next week", "In la now"]) {
       expect(replyLanguage(m), m).toBe("en");
     }
-    for (const m of ["milk um egg um", "paal um", "office la meeting", "my phone la charge", "milk um egg um to my list", "fridge la milk"]) expect(replyLanguage(m), m).toBe("tanglish");
+    for (const m of ["milk um egg um", "paal um", "office la meeting", "my phone la charge", "milk um egg um to my list", "fridge la milk", "Office la meeting", "AC la water", "TV 2 la"]) expect(replyLanguage(m), m).toBe("tanglish");
     expect(prefilter("add milk um bread to my list")).toBeNull(); // not one item called "milk um bread"
   });
 

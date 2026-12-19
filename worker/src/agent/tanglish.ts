@@ -16,9 +16,9 @@ export const PARTICLE = /\b(?:um|la)\b/i;
 const NOT_BEFORE_PARTICLE = /^(?:buy|get|add|call|make|set|tell|show|remind|like|so|then|maybe|also|just|about|near|around|visit|la|um)$/i;
 
 function hasParticle(text: string): boolean {
-  const after = (re: RegExp) => [...text.matchAll(re)].filter(([, w]) => !NOT_BEFORE_PARTICLE.test(w) && !new RegExp(`^${ENGLISH.source}$`, "i").test(w)).length;
-  if (after(/([a-z0-9]+)\s+la\b/g) + after(/([A-Z][a-z0-9]*)\s+la\b/g) > 0) return true;
-  const ums = after(/([a-z0-9]+)\s+um\b(?!\s*,)/gi);
+  const after = (re: RegExp) => [...text.matchAll(re)].filter(([, w]) => !NOT_BEFORE_PARTICLE.test(w) && !ENGLISH_WORD.test(w)).length;
+  if (after(/\b([A-Za-z0-9]+)\s+la\b/g) > 0) return true; // only a small "la": LA is the city
+  const ums = after(/\b([a-z0-9]+)\s+um\b(?!\s*,)/gi);
   return ums > 1 || (ums === 1 && !ENGLISH.test(text));
 }
 
@@ -29,6 +29,8 @@ export function isTanglish(text: string): boolean {
 // Small English words that Tanglish leaves out or replaces with endings (-ku, -la, -um).
 const ENGLISH =
   /\b(the|my|me|i|i'm|you|your|it|its|is|are|was|were|am i|do|does|did|have|has|what|what's|when|where|who|how|why|which|to|of|for|from|with|and|on|in|at|an?|this|that|these|those|please|thanks?|hello|hi|hey|good|instead|every|should|can|could|will|need|want)\b/i;
+
+const ENGLISH_WORD = new RegExp(`^${ENGLISH.source}$`, "i");
 
 const FRIENDLY_END = /\s(?:da|daa|di|pa|paa|ma|maa|nga)[.!?\s]*$/i;
 
