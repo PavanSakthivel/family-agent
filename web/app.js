@@ -149,6 +149,7 @@ function forget(reason) {
   $("settings").close();
   $("confirm").close();
   $("messages").replaceChildren();
+  lastDay = "";
   $("reminders").replaceChildren();
   for (const s of document.querySelectorAll("[data-list]")) s.replaceChildren();
   $("message").value = "";
@@ -202,6 +203,15 @@ document.addEventListener("visibilitychange", () => {
 
 // ---- chat
 
+let lastDay = ""; // the day of the newest heading
+
+function dayHeading(at) {
+  const day = istDay(at);
+  if (day === lastDay) return [];
+  lastDay = day;
+  return [el("h2", { textContent: dayLabel(at, now(), t, lang) })];
+}
+
 function scrollToEnd() {
   const box = $("tab-chat");
   box.scrollTop = $("messages").children.length ? box.scrollHeight : 0;
@@ -219,14 +229,10 @@ async function loadChat() {
   if (sending) return;
   const { messages } = await api("/api/history");
   if (sending) return; // a message was sent while this was loading; it isn't in the answer
-  let day = "";
+  lastDay = "";
   const nodes = [];
   for (const m of messages) {
-    if (istDay(m.at) !== day) {
-      day = istDay(m.at);
-      nodes.push(el("h2", { textContent: dayLabel(m.at, now(), t, lang) }));
-    }
-    nodes.push(el("p", { className: m.role === "user" ? "me" : "agent", textContent: m.text }));
+    nodes.push(...dayHeading(m.at), el("p", { className: m.role === "user" ? "me" : "agent", textContent: m.text }));
   }
   $("messages").replaceChildren(...nodes);
   $("chat-empty").hidden = nodes.length > 0;
@@ -255,6 +261,7 @@ $("composer").onsubmit = async (e) => {
   $("message").value = "";
   growMessage();
   for (const n of document.querySelectorAll("#messages .note")) n.remove();
+  $("messages").append(...dayHeading(now()));
   const mine = addMessage("me", message);
   const wait = addMessage("agent thinking", "");
   wait.append(el("span", { className: "sr", textContent: t.thinking }), el("i"), el("i"), el("i"));
