@@ -269,7 +269,7 @@ $("composer").onsubmit = async (e) => {
     mine.classList.add("failed");
     // Without an answer it may still have been saved, so don't invite a double.
     const unsure = err.noAnswer && err.show !== "offline";
-    addMessage("note", unsure ? t.maybeSent : `${t.notSent} ${t[err.show]}`);
+    addMessage("note", unsure ? t.maybeSent : `${t.notSent} ${t[err.show ?? "failed"]}`);
     if (!unsure && !$("message").value) $("message").value = message;
     growMessage();
   } finally {
