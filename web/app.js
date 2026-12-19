@@ -44,7 +44,7 @@ async function api(path, body, timeout = TIMEOUT_MS) {
     if (me && usedToken === token) forget("signedOut");
     throw Object.assign(new Error("401"), { show: "badToken" });
   }
-  if (!res.ok && !data?.reply) throw Object.assign(new Error(`${path}: HTTP ${res.status}`), { show: "failed", noAnswer: !data });
+  if (!res.ok && !data?.reply) throw Object.assign(new Error(`${path}: HTTP ${res.status}`), { status: res.status, show: "failed", noAnswer: !data });
   return data;
 }
 
@@ -391,8 +391,8 @@ function reminderRow(r) {
       await reload();
     } catch (err) {
       console.error(err);
-      await reload(); // it may just have been sent, and is gone from the list then
-      if (me) box.textContent = t[err.show ?? "failed"];
+      await reload();
+      if (me) box.textContent = t[err.status === 404 ? "tooLate" : (err.show ?? "failed")];
     }
   };
   return el(
