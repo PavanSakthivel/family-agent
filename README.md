@@ -140,7 +140,7 @@ cp .dev.vars.example .dev.vars   # add keys for local testing
 npm run db:migrate:local
 npm run user:add -- "Pavan" en   # local token
 npm run dev                      # the app and the API on http://localhost:8787
-npm test                         # 300 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent, push, reminders, app
+npm test                         # 308 tests: router, auth, endpoints, config, IST time, prefilter, tools, agent, push, reminders, app
 npm run typecheck
 ```
 
