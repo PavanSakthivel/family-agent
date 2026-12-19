@@ -7,6 +7,8 @@ import { cancelReminder, pendingReminders } from "./agent/tools/reminders";
 const HISTORY_MESSAGES = 50;
 /** As many as addItem takes. The app sends a longer paste in parts. */
 const MAX_ADD = 20;
+/** How long a delivered reminder for someone else stays on the Reminders tab. */
+const RECENT_DAYS = 3;
 const MAX_REMINDERS = 100;
 /** Open items, both lists together. Over this, the oldest are left out, so what was just added always shows. */
 const MAX_ITEMS = 500;
@@ -54,7 +56,17 @@ export async function appRoute(method: string, path: string, body: any, user: Us
 
       case "/api/reminders": {
         const rows = await pendingReminders(db, user.id, "both", MAX_REMINDERS);
+        // What happened to the ones set for someone else (docs/SCHEMA.md): the person who set them gets no push.
+        const gone = await db
+          .prepare(
+            `SELECT r.id, r.text, r.due_at, r.status, u.name AS "for" FROM reminders r JOIN users u ON u.id = r.recipient_id
+             WHERE r.created_by = ?1 AND r.recipient_id != ?1 AND r.status IN ('sent', 'failed') AND r.due_at >= ?2
+             ORDER BY r.due_at DESC, r.id DESC LIMIT 20`,
+          )
+          .bind(user.id, now - RECENT_DAYS * 86400)
+          .all();
         return ok({
+          recent: gone.results,
           reminders: rows.map((r) => ({
             id: r.id,
             text: r.text,

@@ -104,6 +104,22 @@ describe("the app's own routes", () => {
     expect(hers.map((r: any) => [r.text, r.for, r.from])).toEqual([["tablet", null, "Pavan"], ["private to Hema", null, null]]);
   });
 
+  it("tell the person who set a reminder for someone else whether it went out, for 3 days", async () => {
+    const { call, rows } = await setup();
+    const now = Math.floor(Date.now() / 1000);
+    const add = (by: number, to: number, text: string, status: string, due: number) =>
+      rows("INSERT INTO reminders (created_by, recipient_id, text, status, due_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 0) RETURNING id", by, to, text, status, due);
+    add(1, 2, "tablet", "sent", now - 7200);
+    add(1, 2, "door", "failed", now - 3600);
+    add(1, 2, "dropped", "cancelled", now - 60);
+    add(1, 2, "old", "sent", now - 4 * 86400);
+    add(1, 1, "my own", "sent", now - 60);
+    add(2, 1, "hers", "sent", now - 60);
+    const recent = async (who: string) => (await call(who, "/api/reminders")).body.recent.map((r: any) => [r.text, r.status, r.for]);
+    expect(await recent(PAVAN)).toEqual([["door", "failed", "Hema"], ["tablet", "sent", "Hema"]]);
+    expect(await recent(HEMA)).toEqual([["hers", "sent", "Pavan"]]);
+  });
+
   it("cancel a reminder only for someone it belongs to", async () => {
     const { call, rows, remind } = await setup();
     const id = remind(2, 2, "private to Hema");

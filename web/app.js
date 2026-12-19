@@ -361,7 +361,7 @@ async function loadReminders() {
   $("push-bar").hidden = state === "on";
   $("push-bar-text").textContent = t[PUSH_TEXT[state]];
   $("push-bar-on").hidden = state !== "off";
-  const { reminders } = await api("/api/reminders");
+  const { reminders, recent } = await api("/api/reminders");
   const days = new Map();
   for (const r of reminders) {
     const label = dayLabel(r.due_at, now(), t, lang);
@@ -371,6 +371,24 @@ async function loadReminders() {
     ...(reminders.length
       ? [...days].map(([label, rows]) => el("section", {}, el("h2", { textContent: label }), el("ul", {}, ...rows.map(reminderRow))))
       : [el("p", { className: "empty", textContent: t.remindersEmpty })]),
+    ...(recent.length ? [el("section", {}, el("h2", { textContent: t.recent }), el("ul", {}, ...recent.map(recentRow)))] : []),
+  );
+}
+
+/** One that was set for someone else and is over: did it go out? */
+function recentRow(r) {
+  const ok = r.status === "sent";
+  return el(
+    "li",
+    {},
+    el("time", { textContent: clock(r.due_at), dateTime: new Date(r.due_at * 1000).toISOString() }),
+    el(
+      "div",
+      {},
+      el("p", { textContent: r.text }),
+      el("p", { className: "about", textContent: `${fill(t.forWho, { name: r.for })}, ${dayLabel(r.due_at, now(), t, lang)}` }),
+      el("p", { className: ok ? "about" : "error", textContent: ok ? t.wasSent : fill(t.notDelivered, { name: r.for }) }),
+    ),
   );
 }
 
