@@ -1,6 +1,6 @@
 // Service worker: opens the app without internet, and shows reminders.
 // A fingerprint of the files below, set by `npm run web:version`. A new one makes phones fetch the whole app again.
-const VERSION = "f6d88452d89d";
+const VERSION = "734f9d6315f0";
 const CACHE = `shell-${VERSION}`;
 const SHELL = ["/", "/app.js", "/lib.js", "/push.js", "/strings.js", "/styles.css", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
 

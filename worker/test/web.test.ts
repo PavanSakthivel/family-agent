@@ -35,6 +35,12 @@ describe("web/lib.js", () => {
     expect(lib.splitItems(" milk, eggs ,,\nபால்")).toEqual(["milk", "eggs", "பால்"]);
   });
 
+  it("sends a long paste in parts, and loses nothing", () => {
+    const items = Array.from({ length: 45 }, (_, i) => `i${i}`);
+    expect(lib.inParts(items).map((p: string[]) => p.length)).toEqual([20, 20, 5]);
+    expect(lib.inParts(items).flat()).toEqual(items);
+  });
+
   it("shows times in IST, whatever the phone's time zone", () => {
     expect(["2026-12-19 00:05", "2026-12-19 12:00", "2026-12-19 18:30"].map((s) => lib.clock(at(s)))).toEqual(["12:05 AM", "12:00 PM", "6:30 PM"]);
   });

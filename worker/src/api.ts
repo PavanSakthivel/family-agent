@@ -5,6 +5,8 @@ import { cancelReminder, pendingReminders } from "./agent/tools/reminders";
 
 /** Messages shown when the app opens. Older ones stay in the database until the 30-day cleanup. */
 const HISTORY_MESSAGES = 50;
+/** As many as addItem takes. The app sends a longer paste in parts. */
+const MAX_ADD = 20;
 const MAX_REMINDERS = 100;
 /** Open items, both lists together. Over this, the oldest are left out, so what was just added always shows. */
 const MAX_ITEMS = 500;
@@ -70,6 +72,7 @@ export async function appRoute(method: string, path: string, body: any, user: Us
   if (method === "POST") {
     if (path === "/api/lists/items") {
       if (!LISTS.includes(body?.list)) return error(400, `list must be one of ${LISTS.join(", ")}`);
+      if (body.items?.length > MAX_ADD) return error(400, `at most ${MAX_ADD} items at a time`); // addItem would drop the rest silently
       const result = await addItem.run({ list: body.list, items: body.items }, ctx);
       return result.ok ? ok({ added: result.added, already_on_list: result.already_on_list }) : error(400, String(result.error));
     }

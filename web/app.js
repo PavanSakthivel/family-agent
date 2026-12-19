@@ -1,4 +1,4 @@
-import { cleanToken, clock, dayLabel, fill, isIphone, istDay, readMe, repeatLabel, splitItems } from "./lib.js";
+import { cleanToken, clock, dayLabel, fill, inParts, isIphone, istDay, readMe, repeatLabel, splitItems } from "./lib.js";
 import { pushState, refreshPush, turnOffPush, turnOnPush } from "./push.js";
 import { STRINGS } from "./strings.js";
 
@@ -323,7 +323,7 @@ function itemRow(item) {
 
 function addForm(list, draft) {
   const hint = list === "groceries" ? t.addGroceries : t.addChores;
-  const input = el("input", { type: "text", placeholder: hint, value: draft, maxLength: 300, enterKeyHint: "done", autocomplete: "off" });
+  const input = el("input", { type: "text", placeholder: hint, value: draft, maxLength: 2000, enterKeyHint: "done", autocomplete: "off" });
   input.setAttribute("aria-label", hint);
   const button = el("button", { textContent: t.add });
   const said = el("p", { className: "said" });
@@ -336,12 +336,13 @@ function addForm(list, draft) {
     button.disabled = true;
     said.textContent = "";
     try {
-      const res = await api("/api/lists/items", { list, items });
+      const already = [];
+      for (const part of inParts(items)) already.push(...(await api("/api/lists/items", { list, items: part })).already_on_list);
       input.value = "";
       await loadLists();
       const fresh = document.querySelector(`[data-list=${list}]`);
       fresh.querySelector("input[type=text]").focus(); // ready for the next one
-      if (res.already_on_list.length) fresh.querySelector(".said").textContent = `${t.alreadyOn}: ${res.already_on_list.join(", ")}`;
+      if (already.length) fresh.querySelector(".said").textContent = `${t.alreadyOn}: ${already.join(", ")}`;
     } catch (err) {
       console.error(err);
       said.textContent = t[err.show ?? "failed"];

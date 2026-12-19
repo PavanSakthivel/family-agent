@@ -21,6 +21,9 @@ export const isIphone = (nav) => /iPhone|iPad|iPod/.test(nav.userAgent) || (nav.
 /** "milk, eggs" is two things to buy. */
 export const splitItems = (text) => text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean);
 
+/** The server takes 20 items at a time. */
+export const inParts = (items, size = 20) => Array.from({ length: Math.ceil(items.length / size) }, (_, i) => items.slice(i * size, (i + 1) * size));
+
 export const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_m, k) => values[k]);
 
 // The family is in India, so every time is shown in IST, also when a phone is set to another time zone.

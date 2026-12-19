@@ -82,8 +82,11 @@ describe("the app's own routes", () => {
   it("refuse list changes that make no sense", async () => {
     const { call } = await setup();
     for (const bad of [{}, { list: "cars", items: ["x"] }, { list: "groceries" }, { list: "groceries", items: [" "] }, "not json", "null"]) expect((await call(PAVAN, "/api/lists/items", bad)).status).toBe(400);
+    const many = Array.from({ length: 21 }, (_, i) => `thing ${i}`);
+    expect((await call(PAVAN, "/api/lists/items", { list: "groceries", items: many })).status).toBe(400);
+    expect((await call(PAVAN, "/api/lists/items", { list: "groceries", items: many.slice(1) })).body.added).toHaveLength(20);
     expect((await call(PAVAN, "/api/lists/items/1", { done: "yes" })).status).toBe(400);
-    expect((await call(PAVAN, "/api/lists/items/99", { done: true })).status).toBe(404);
+    expect((await call(PAVAN, "/api/lists/items/999", { done: true })).status).toBe(404);
     expect((await call(PAVAN, "/api/lists/items", "x".repeat(20_000))).status).toBe(413);
   });
 
