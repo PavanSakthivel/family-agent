@@ -10,7 +10,7 @@ A $0 Tamil/English family assistant on free cloud tiers. One Cloudflare Worker i
 | M1 Auth and LLM router | Done and live (Dec 17, 2026). 30 unit tests pass, typecheck clean. |
 | M2 Agent and tools | Live (Dec 18, 2026), checked in English and Tamil: 229 unit tests pass. Tanglish, spoken-reply text and memory are merged and checked on the test app, not deployed live yet. |
 | M3 Reminder delivery | Built, not live yet: 279 unit tests pass. On the test app, a one-off and a daily reminder reached an iPhone; a second person's phone is still to be checked. |
-| M4 Installable app | Built on `m4-pwa` and running on the test app; still to be checked on an iPhone and an Android phone. |
+| M4 Installable app | Merged and running on the test app, not live yet: 308 unit tests pass. Still to be checked on an iPhone and an Android phone. |
 | M5 to M7 | Not started |
 
 The Worker runs on `*.workers.dev`, so it answers with the PC off. Live checks on Dec 17, 2026:
