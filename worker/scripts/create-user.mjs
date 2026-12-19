@@ -82,7 +82,13 @@ try {
 
 const where = test ? "test" : remote ? "remote" : "local";
 if (newToken) {
-  if (!/"name":\s*"/.test(out)) {
+  let found = 1; // if the answer can't be read, the token may have changed already, so show it
+  try {
+    found = JSON.parse(out)[0].results.length;
+  } catch {
+    console.error("Could not read Wrangler's answer. Try the token below before relying on it.");
+  }
+  if (found === 0) {
     console.error(`Nobody called "${name}" is in the ${where} database. Nothing was changed.`);
     process.exit(1);
   }
