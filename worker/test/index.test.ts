@@ -155,6 +155,14 @@ describe("worker fetch", () => {
     expect(src.results).toEqual([{ source: "voice" }]);
   });
 
+  it("lets no browser keep an answer or guess its type, errors and the push key included", async () => {
+    const env = await makeEnv();
+    for (const path of ["/api/push/key", "/api/me", "/nope"]) {
+      const { headers } = await worker.fetch(new Request(`https://worker.test${path}`), env);
+      expect([headers.get("Cache-Control"), headers.get("X-Content-Type-Options")], path).toEqual(["no-store", "nosniff"]);
+    }
+  });
+
   it("returns 404 for unknown routes", async () => {
     const res = await worker.fetch(new Request("https://worker.test/nope"), await makeEnv());
     expect(res.status).toBe(404);

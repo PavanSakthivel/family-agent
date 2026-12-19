@@ -41,7 +41,8 @@ function corsHeaders(request: Request, env: Env): Record<string, string> {
 function json(body: unknown, status: number, extra: Record<string, string>): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { "Content-Type": "application/json; charset=utf-8", ...extra },
+    // web/_headers only covers the app's own files. Answers are private or change, so nothing may keep them.
+    headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", ...extra },
   });
 }
 
@@ -99,7 +100,7 @@ export default {
         }
       }
       const result = await appRoute(request.method, url.pathname, body, user, env.DB, nowSeconds());
-      if (result) return json(result.body, result.status, { "Cache-Control": "no-store", ...cors });
+      if (result) return json(result.body, result.status, cors);
     }
 
     if (url.pathname === "/api/chat" && request.method === "POST") {
