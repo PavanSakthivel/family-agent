@@ -66,7 +66,7 @@ describe("web/strings.js", () => {
   });
 
   it("has every text the screens ask for", () => {
-    const used = [...read("index.html").matchAll(/data-t="(\w+)"/g), ...read("app.js").matchAll(/\bt\.(\w+)/g), ...read("push.js").matchAll(/problem\((?:navigator\.brave \? )?"(\w+)"/g)].map((m) => m[1]);
+    const used = [...read("index.html").matchAll(/data-t="(\w+)"/g), ...read("app.js").matchAll(/\bt\.(\w+)/g), ...read("push.js").matchAll(/"(push\w+|offline)"/g)].map((m) => m[1]);
     expect(used.length).toBeGreaterThan(50);
     for (const key of used) expect(STRINGS.en, key).toHaveProperty(key);
   });

@@ -41,7 +41,9 @@ async function subscribe(api) {
   try {
     sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: bytes });
   } catch (err) {
-    throw problem(navigator.brave ? "pushBrave" : "pushFailed");
+    console.error(err);
+    if (!navigator.onLine) throw problem("offline");
+    throw problem(navigator.brave && /push service/i.test(err.message) ? "pushBrave" : "pushFailed");
   }
   await api("/api/push/subscribe", sub.toJSON());
 }
