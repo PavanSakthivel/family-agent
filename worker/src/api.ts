@@ -6,6 +6,8 @@ import { cancelReminder, pendingReminders } from "./agent/tools/reminders";
 /** Messages shown when the app opens. Older ones stay in the database until the 30-day cleanup. */
 const HISTORY_MESSAGES = 50;
 const MAX_REMINDERS = 100;
+/** Open items, both lists together. Over this, the oldest are left out, so what was just added always shows. */
+const MAX_ITEMS = 500;
 
 export interface ApiResult {
   status: number;
@@ -40,8 +42,9 @@ export async function appRoute(method: string, path: string, body: any, user: Us
 
       case "/api/lists": {
         const rows = await db
-          .prepare("SELECT id, list, text FROM list_items WHERE done = 0 ORDER BY id")
+          .prepare(`SELECT id, list, text FROM list_items WHERE done = 0 ORDER BY id DESC LIMIT ${MAX_ITEMS}`)
           .all<{ id: number; list: string; text: string }>();
+        rows.results.reverse();
         return ok({
           lists: Object.fromEntries(LISTS.map((l) => [l, rows.results.filter((r) => r.list === l).map(({ id, text }) => ({ id, text }))])),
         });

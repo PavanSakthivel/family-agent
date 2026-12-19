@@ -72,6 +72,13 @@ describe("the app's own routes", () => {
     expect((await lists()).groceries).toEqual([milk, eggs]);
   });
 
+  it("show the newest 500 open items, oldest first", async () => {
+    const { call, rows } = await setup();
+    rows("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 510) INSERT INTO list_items (list, text, created_at) SELECT 'chores', 'c' || i, 0 FROM n RETURNING id");
+    const { chores } = (await call(PAVAN, "/api/lists")).body.lists;
+    expect([chores.length, chores[0].text, chores.at(-1).text]).toEqual([500, "c11", "c510"]);
+  });
+
   it("refuse list changes that make no sense", async () => {
     const { call } = await setup();
     for (const bad of [{}, { list: "cars", items: ["x"] }, { list: "groceries" }, { list: "groceries", items: [" "] }, "not json", "null"]) expect((await call(PAVAN, "/api/lists/items", bad)).status).toBe(400);
