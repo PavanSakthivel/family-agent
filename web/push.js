@@ -52,6 +52,6 @@ export async function turnOffPush(api) {
   const reg = await navigator.serviceWorker.getRegistration();
   const sub = await reg?.pushManager.getSubscription();
   if (!sub) return;
-  await api("/api/push/unsubscribe", { endpoint: sub.endpoint }).catch(() => {});
+  await api("/api/push/unsubscribe", { endpoint: sub.endpoint }, 3_000).catch(() => {}); // don't hold up signing out on a bad line
   await sub.unsubscribe(); // enough on its own: the push service then tells the server the phone is gone
 }
