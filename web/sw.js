@@ -1,12 +1,27 @@
 // Service worker: opens the app without internet, and shows reminders.
-const CACHE = "shell-1";
+// A fingerprint of the files below, set by `npm run web:version`. A new one makes phones fetch the whole app again.
+const VERSION = "1b9a74d882a1";
+const CACHE = `shell-${VERSION}`;
 const SHELL = ["/", "/app.js", "/lib.js", "/push.js", "/strings.js", "/styles.css", "/manifest.webmanifest", "/icons/icon.svg", "/icons/icon-192.png"];
-const WAIT_MS = 3000;
+
+async function version(files) {
+  const text = await Promise.all(SHELL.map(async (path, i) => (path.endsWith(".png") ? "" : `${path}\n${(await files[i].clone().text()).replaceAll("\r", "")}\n`)));
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text.join(""))));
+  return [...sum].map((b) => b.toString(16).padStart(2, "0")).join("").slice(0, 12);
+}
+
+// All files or none: old and new ones don't work together. Right after a deploy the server can still hand out an old
+// file; then this fails, the phone keeps the app it has, and the browser tries again the next time it is opened.
+async function saveShell() {
+  const files = await Promise.all(SHELL.map((path) => fetch(new Request(path, { cache: "reload" }))));
+  if (!files.every((f) => f.ok)) throw new Error("could not fetch every file of the app");
+  if ((await version(files)) !== VERSION) throw new Error("the files don't all belong to this version");
+  const cache = await caches.open(CACHE);
+  await Promise.all(SHELL.map((path, i) => cache.put(path, files[i])));
+}
 
 self.addEventListener("install", (e) => {
-  e.waitUntil(
-    caches.open(CACHE).then((c) => c.addAll(SHELL.map((url) => new Request(url, { cache: "reload" })))).then(() => self.skipWaiting()),
-  );
+  e.waitUntil(saveShell().then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", (e) => {
@@ -15,27 +30,17 @@ self.addEventListener("activate", (e) => {
   );
 });
 
-// The newest version when there is internet, the saved one when there isn't or it is slow. Only the
-// files above: answers from the API are private and never saved.
+// The app's files come from the saved copy. Nothing else does: answers from the API are private and never saved.
 self.addEventListener("fetch", (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== "GET" || url.origin !== self.location.origin) return;
-  const key = url.pathname;
-  if (SHELL.includes(key)) e.respondWith(newestOrSaved(e, key));
+  if (e.request.method !== "GET" || url.origin !== self.location.origin || !SHELL.includes(url.pathname)) return;
+  e.respondWith(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.match(url.pathname))
+      .then((saved) => saved ?? fetch(e.request)),
+  );
 });
-
-async function newestOrSaved(e, key) {
-  const cache = await caches.open(CACHE);
-  const fresh = fetch(e.request).then(async (res) => {
-    if (res.ok && !res.redirected) await cache.put(key, res.clone());
-    return res;
-  });
-  e.waitUntil(fresh.catch(() => {}));
-  const slow = new Promise((done) => setTimeout(done, WAIT_MS));
-  const res = await Promise.race([fresh, slow]).catch(() => null);
-  if (res?.ok) return res;
-  return (await cache.match(key)) ?? fresh;
-}
 
 self.addEventListener("push", (e) => {
   let n = null;

@@ -6,8 +6,9 @@
   },
   "scripts": {
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy --env=\"\"",
-    "deploy:test": "wrangler deploy --env test",
+    "deploy": "npm run web:version -- --check && wrangler deploy --env=\"\"",
+    "web:version": "node scripts/web-version.mjs",
+    "deploy:test": "npm run web:version -- --check && wrangler deploy --env test",
     "test": "vitest run",
     "typecheck": "tsc",
     "db:migrate:local": "wrangler d1 migrations apply family-agent-db --local",

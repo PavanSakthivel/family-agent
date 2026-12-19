@@ -87,21 +87,31 @@ describe("the installable app", () => {
 });
 
 describe("web/sw.js", () => {
-  function load(fetchFn = vi.fn()) {
+  const onDisk = (path: string) => read(path === "/" ? "index.html" : path.slice(1));
+  const file = (text: string, ok = true) => ({ ok, text: async () => text, clone: () => file(text, ok) });
+
+  function load() {
     const on: Record<string, (e: any) => void> = {};
-    const store = new Map<string, any>();
-    const cache = { addAll: async (rs: any[]) => rs.forEach((r) => store.set(r.url, `saved ${r.url}`)), put: async (k: string, v: any) => store.set(k, v), match: async (k: string) => store.get(k) };
+    const stores = new Map<string, Map<string, any>>([["shell-old", new Map()]]);
     const windows: any[] = [];
     const self = {
       location: { origin: "https://app.test" },
       addEventListener: (n: string, f: any) => (on[n] = f),
-      skipWaiting: async () => {},
+      skipWaiting: vi.fn(async () => {}),
       clients: { claim: async () => {}, matchAll: async () => windows, openWindow: vi.fn(async () => {}) },
       registration: { showNotification: vi.fn(async () => {}) },
     };
     const context = {
-      self, URL, fetch: fetchFn, setTimeout: (f: () => void) => setTimeout(f, 20),
-      caches: { open: async () => cache, keys: async () => ["shell-0", "shell-1"], delete: vi.fn(async () => true) },
+      self, URL, crypto, TextEncoder, Uint8Array,
+      fetch: vi.fn(async (r: any) => file(onDisk(r.url))) as any,
+      caches: {
+        open: async (name: string) => {
+          const store = stores.get(name) ?? stores.set(name, new Map()).get(name)!;
+          return { put: async (k: string, v: any) => void store.set(k, v), match: async (k: string) => store.get(k) };
+        },
+        keys: async () => [...stores.keys()],
+        delete: async (name: string) => stores.delete(name),
+      },
       Request: class { constructor(public url: string) {} },
     };
     runInNewContext(read("sw.js"), context);
@@ -113,32 +123,52 @@ describe("web/sw.js", () => {
       return answer;
     };
     const get = (url: string, mode = "cors", method = "GET") => fire("fetch", { request: { url, mode, method } });
-    return { fire, get, store, self, windows, context };
+    const saved = () => [...stores].filter(([name]) => name !== "shell-old").flatMap(([, s]) => [...s.keys()]);
+    return { fire, get, saved, stores, self, windows, context };
   }
-  const res = (body: string, ok = true) => ({ ok, body, clone: () => ({ ok, body }) });
 
-  it("saves every file the app needs, and they all exist", async () => {
-    const { fire, store } = load();
+  it("carries the fingerprint of the files (if not: npm run web:version), saves them all, and they are all the app needs", async () => {
+    const { fire, saved, self } = load();
     await fire("install");
-    const saved = [...store.keys()];
-    for (const path of saved) expect(existsSync(web(path === "/" ? "index.html" : path.slice(1))), path).toBe(true);
+    expect(self.skipWaiting).toHaveBeenCalled();
     const needed = [...read("index.html").matchAll(/(?:src|href)="(\/[^"]+\.(?:js|css|webmanifest))"/g), ...read("app.js").matchAll(/from "\.(\/[^"]+)"/g), ...read("push.js").matchAll(/from "\.(\/[^"]+)"/g)].map((m) => m[1]);
     expect(needed.length).toBeGreaterThan(5);
-    for (const n of needed) expect(saved).toContain(n);
+    for (const n of ["/", ...needed]) expect(saved()).toContain(n);
   });
 
-  it("opens the newest app, and the saved one without internet, on a slow line or when the site is broken", async () => {
-    const fetchFn = vi.fn(async () => res("new"));
-    const { get, fire, store, context } = load(fetchFn);
+  it("has the same fingerprint when Git on Windows changed the line endings", async () => {
+    const { fire, context, saved } = load();
+    context.fetch = async (r: any) => file(onDisk(r.url).replace(/\r?\n/g, "\r\n"));
     await fire("install");
-    expect(await get("https://app.test/app.js")).toMatchObject({ body: "new" });
-    expect(store.get("/app.js")).toMatchObject({ body: "new" });
+    expect(saved()).toContain("/app.js");
+  });
+
+  it("keeps the app it has when a file is missing or still the old one, so versions never mix", async () => {
+    for (const odd of [file("old text"), file("error page", false)]) {
+      const { fire, context, saved, stores, self } = load();
+      context.fetch = async (r: any) => (r.url === "/lib.js" ? odd : file(onDisk(r.url)));
+      await expect(fire("install")).rejects.toThrow();
+      expect(saved()).toEqual([]);
+      expect(stores.has("shell-old")).toBe(true);
+      expect(self.skipWaiting).not.toHaveBeenCalled();
+    }
+  });
+
+  it("opens the saved app without asking the network, and drops the older one", async () => {
+    const { get, fire, stores, context } = load();
+    await fire("install");
+    await fire("activate");
+    expect([...stores.keys()]).toHaveLength(1);
     context.fetch = vi.fn(async () => Promise.reject(new Error("offline")));
-    expect(await get("https://app.test/?x=1", "navigate")).toBe("saved /");
-    context.fetch = vi.fn(async () => res("error page", false)) as any;
-    expect(await get("https://app.test/lib.js")).toBe("saved /lib.js");
-    context.fetch = vi.fn(() => new Promise((done) => setTimeout(() => done(res("late")), 100))) as any;
-    expect(await get("https://app.test/push.js")).toBe("saved /push.js");
+    expect(await (await get("https://app.test/app.js")).text()).toBe(onDisk("/app.js"));
+    expect(await (await get("https://app.test/?x=1", "navigate")).text()).toBe(onDisk("/"));
+    expect(context.fetch).not.toHaveBeenCalled();
+  });
+
+  it("asks the network when the saved copy is gone", async () => {
+    const { get, context } = load();
+    context.fetch = async () => file("from the network");
+    expect(await (await get("https://app.test/lib.js")).text()).toBe("from the network");
   });
 
   it("never touches the API", async () => {

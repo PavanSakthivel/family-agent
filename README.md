@@ -73,6 +73,7 @@ Tests run against a real in-memory SQLite with the real migrations (`test/helper
 - **Chat** opens with your last 50 messages. **Lists** can be added to and ticked; a ticked item stays visible until the list is opened again, so a wrong tap can be undone. **Reminders** shows the ones for you and the ones you set for others, and can cancel them. New ones are made in Chat.
 - The screens come in English, Tanglish and Tamil (`web/strings.js`). Someone whose profile is `ta` starts in Tamil; the round button changes it.
 - `web/sw.js` opens the app without internet and shows the notifications. Chat and lists are never saved on the phone.
+- **After changing anything in `web/`, run `npm run web:version`.** Phones open a saved copy of the app and fetch a new one, all files together, only when the version in `sw.js` changes. Deploying stops if you forget. A phone shows the new app the second time it is opened.
 - Routes for the screens are in `src/api.ts`: `GET /api/me`, `/api/history`, `/api/lists`, `/api/reminders`, and `POST /api/lists/items`, `/api/lists/items/<id>` (`{"done": true}`), `/api/reminders/<id>/cancel`.
 
 ### Watch-outs
