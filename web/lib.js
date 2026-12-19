@@ -6,6 +6,16 @@ export function cleanToken(text) {
   return /^[A-Za-z0-9_-]{16,128}$/.test(t) ? t : null;
 }
 
+/** The saved {name, lang}, or null when it is missing or damaged. */
+export function readMe(saved) {
+  try {
+    const me = JSON.parse(saved);
+    return typeof me?.name === "string" && me.name ? me : null;
+  } catch {
+    return null;
+  }
+}
+
 export const isIphone = (nav) => /iPhone|iPad|iPod/.test(nav.userAgent) || (nav.platform === "MacIntel" && nav.maxTouchPoints > 1);
 
 /** "milk, eggs" is two things to buy. */

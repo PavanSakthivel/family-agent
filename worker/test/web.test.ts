@@ -19,6 +19,11 @@ describe("web/lib.js", () => {
     for (const bad of ["", "short", "https://example.com/aaaaaaaaaaaa", "அ".repeat(32)]) expect(lib.cleanToken(bad)).toBeNull();
   });
 
+  it("survives damaged saved data", () => {
+    expect(lib.readMe('{"name":"Hema","lang":"ta"}')).toEqual({ name: "Hema", lang: "ta" });
+    for (const bad of [null, "", "{bad", "null", "5", '"x"', "{}", '{"name":""}', '{"name":7}']) expect(lib.readMe(bad)).toBeNull();
+  });
+
   it("knows an iPhone and an iPad, which calls itself a Mac", () => {
     expect(lib.isIphone({ userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_1 like Mac OS X)" })).toBe(true);
     expect(lib.isIphone({ userAgent: "Macintosh", platform: "MacIntel", maxTouchPoints: 5 })).toBe(true);

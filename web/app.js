@@ -1,4 +1,4 @@
-import { cleanToken, clock, dayLabel, fill, isIphone, istDay, repeatLabel, splitItems } from "./lib.js";
+import { cleanToken, clock, dayLabel, fill, isIphone, istDay, readMe, repeatLabel, splitItems } from "./lib.js";
 import { pushState, refreshPush, turnOffPush, turnOnPush } from "./push.js";
 import { STRINGS } from "./strings.js";
 
@@ -8,7 +8,7 @@ const TIMEOUT_MS = 15_000;
 const now = () => Math.floor(Date.now() / 1000);
 
 let token = localStorage.getItem("token");
-let me = JSON.parse(localStorage.getItem("me") ?? "null");
+let me = readMe(localStorage.getItem("me"));
 let lang = localStorage.getItem("lang") ?? (navigator.language.startsWith("ta") ? "ta" : "en");
 let t = STRINGS[lang] ?? STRINGS.en;
 let tab = "chat";
@@ -470,5 +470,10 @@ if ("serviceWorker" in navigator) {
 }
 
 applyTexts();
+if (token && !me) {
+  // The login is there but who it belongs to isn't: ask, so nobody has to find their token again.
+  me = await api("/api/me").catch(() => null);
+  if (me) localStorage.setItem("me", JSON.stringify(me));
+}
 if (token && me) openApp();
 else showSetup(isIphone(navigator) && !standalone() ? "install" : "login");
