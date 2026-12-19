@@ -270,7 +270,7 @@ $("composer").onsubmit = async (e) => {
     // Without an answer it may still have been saved, so don't invite a double.
     const unsure = err.noAnswer && err.show !== "offline";
     addMessage("note", unsure ? t.maybeSent : `${t.notSent} ${t[err.show]}`);
-    if (!$("message").value) $("message").value = message;
+    if (!unsure && !$("message").value) $("message").value = message;
     growMessage();
   } finally {
     sending = false;
